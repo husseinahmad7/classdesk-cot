@@ -20,6 +20,32 @@ cargo build --locked
 sqlite3 quiz-example.sqlite3 < quiz.sql  # use a new, disposable database
 ```
 
+If the `sqlite3` command is unavailable, Python's standard library can apply
+the SQL to a disposable in-memory database instead. The SQLite bundled with
+Python must be 3.37 or later:
+
+```sh
+python3 - <<'PYSQL'
+from pathlib import Path
+import sqlite3
+
+assert sqlite3.sqlite_version_info >= (3, 37)
+with sqlite3.connect(":memory:") as db:
+    db.executescript(Path("quiz.sql").read_text(encoding="utf-8"))
+    tables = db.execute(
+        "SELECT name FROM sqlite_schema WHERE type='table' "
+        "AND name GLOB 'quiz_*' ORDER BY name"
+    ).fetchall()
+    assert [name for (name,) in tables] == [
+        "quiz_answer", "quiz_attempt", "quiz_question",
+    ]
+PYSQL
+```
+
+Cot's schema command has no database side effects: `check` reads the input,
+and `emit-sql` writes statements to stdout. Applying them is a separate step.
+For rule-by-rule behavior, see [the schema contract](COMPATIBILITY.md).
+
 The input is a **normalized schema snapshot**, not a Django migration file.
 Two fictional examples are included:
 
@@ -74,3 +100,5 @@ python tools/export_django_fixture.py --fixture workshop | diff -u schema/worksh
 
 The extractor loads the two fictional fixture definitions in its own file. It
 does not import your Django application or inspect its database.
+
+Compare both tools in the [ClassDesk bridge guide](BRIDGES.md).
