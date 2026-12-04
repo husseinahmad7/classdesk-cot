@@ -1,0 +1,76 @@
+# ClassDesk Cot
+
+A Rust prototype for moving a **small, explicit subset of Django schema metadata**
+to SQLite. The public CLI checks normalized JSON and emits SQL without opening a
+database. A companion Cot demo applies a fixture through a real Rust migration
+and provides a Django-style admin for two independent school models.
+
+[Project walkthrough](https://husseinahmad7.github.io/classdesk-cot/) ·
+[Frappe-style sister project](https://husseinahmad7.github.io/classdesk-loom/) ·
+[Schema contract](COMPATIBILITY.md) · [Verification](VERIFIED.md)
+
+## Run the schema compiler
+
+Requires Rust 1.94.0+ and SQLite 3.37+ to apply the emitted SQL.
+
+```sh
+cargo build --locked
+./target/debug/classdesk-schema check schema/quiz-django.json
+./target/debug/classdesk-schema emit-sql schema/quiz-django.json > quiz.sql
+sqlite3 quiz-example.sqlite3 < quiz.sql  # use a new, disposable database
+```
+
+The input is a **normalized schema snapshot**, not a Django migration file.
+Two fictional examples are included:
+
+- **Quiz:** Attempt, Question, and Answer; one answer per attempt/question
+  pair. The pair `(1,1)` can coexist with `(1,2)` and `(2,1)`, not another
+  `(1,1)`.
+- **Workshop:** Workshop and SeatHold; a unique title, integer capacity,
+  nullable Boolean, a compound unique group, and a nullable relation that
+  becomes null when its workshop is deleted.
+
+Unsupported input fails without emitting SQL. For any SQLite connection used
+for writes, enable `PRAGMA foreign_keys = ON` outside a transaction; the flag
+is not stored permanently in the database file.
+
+## Run the Cot admin demo
+
+On Bash:
+
+```sh
+read -rs -p "Choose a throwaway demo password: " CLASSDESK_BOOTSTRAP_PASSWORD; echo
+export CLASSDESK_BOOTSTRAP_PASSWORD
+./target/debug/classdesk --listen 127.0.0.1:8000
+```
+
+Open <http://127.0.0.1:8000/admin/> as `demo`. Create a SchoolClass and then a
+Student using that class's ID. Cot creates `classdesk.sqlite3` in your current
+directory, applies the quiz-table migration on startup, and leaves those quiz
+tables outside the admin. The bootstrap password creates the user only if it
+does not exist. Use fictitious data, keep the demo on loopback and unset the
+password variable afterward.
+
+## Verify locally
+
+```sh
+cargo fmt --check
+cargo build --locked
+python3 tests/schema_cli.py target/debug/classdesk-schema
+python3 tests/quiz_migration.py target/debug/classdesk
+python3 tests/smoke.py target/debug/classdesk
+```
+
+For actual Django source checks, install Django 5.2.11 in a disposable venv:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install Django==5.2.11
+python tests/django_oracle.py
+python tools/export_django_fixture.py --fixture quiz | diff -u schema/quiz-django.json -
+python tools/export_django_fixture.py --fixture workshop | diff -u schema/workshop-django.json -
+```
+
+The extractor loads the two fictional fixture definitions in its own file. It
+does not import your Django application or inspect its database.

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="ClassDesk Cot is a small Rust experiment that preserves explicit Django schema rules in SQLite.">
+  <title>ClassDesk Cot · Schema rules, carried forward</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top shell">
+  <a class="wordmark" href="#main"><span class="mark" aria-hidden="true">C/</span> ClassDesk <span>Cot</span></a>
+  <nav aria-label="Main"><a href="#example">Example</a><a href="#start">Setup</a><a class="source" href="https://github.com/husseinahmad7/classdesk-cot">Source ↗</a></nav>
+</header>
+<main id="main">
+  <section class="hero shell">
+    <p class="eyebrow"><span class="dot"></span> RUST PROTOTYPE / SCHEMA JSON V1</p>
+    <h1>Schema rules,<br><em>carried forward.</em></h1>
+    <p class="lead">A small experiment in taking Django model metadata into Rust without silently dropping the rules your database relies on. Check a snapshot, emit SQLite SQL, and verify it with real inserts.</p>
+    <div class="actions"><a class="primary" href="#start">Run it locally →</a><a class="secondary" href="#example">See what survives</a></div>
+    <dl class="metrics"><div><dt>02</dt><dd>independent fixtures</dd></div><div><dt>15</dt><dd>refused input cases</dd></div><div><dt>01</dt><dd>tested database engine</dd></div></dl>
+  </section>
+
+  <section class="package" aria-labelledby="flow-title">
+    <div class="shell">
+      <p class="eyebrow">01 / THE PIPELINE</p>
+      <h2 id="flow-title">The input is metadata,<br>not a Django app.</h2>
+      <ol class="pipeline">
+        <li><span>01 · SOURCE</span><h3>Django model metadata</h3><p>Two supplied fixtures show what the logical fields and concrete database columns look like.</p></li>
+        <li><span>02 · RUST CLI</span><h3>Check shape, then emit</h3><p>Unknown fields, missing references and unsupported behaviors fail before the tool prints any SQL.</p></li>
+        <li><span>03 · TARGET</span><h3>Fresh SQLite database</h3><p>The target database enforces the constraints. Cot uses the same compiler for its bundled quiz startup migration.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="shell section" id="example" aria-labelledby="example-title">
+    <p class="eyebrow">02 / WORKING EXAMPLES</p>
+    <h2 id="example-title">One rule is enough to tell.</h2>
+    <p>One response per attempt and question. Other responses may share either column, just not the same pair.</p>
+    <div class="example-grid">
+      <figure class="scenario">
+        <figcaption>Quiz · observed SQLite result</figcaption>
+        <table><thead><tr><th scope="col">Attempt</th><th scope="col">Question</th><th scope="col">Result</th></tr></thead>
+          <tbody><tr><td>1</td><td>1</td><td>Accepted</td></tr><tr><td>1</td><td>2</td><td>Accepted</td></tr><tr><td>2</td><td>1</td><td>Accepted</td></tr><tr class="negative"><td>1</td><td>1</td><td>Duplicate rejected</td></tr></tbody>
+        </table>
+      </figure>
+      <article class="scenario"><p class="eyebrow">ALSO IN THE REPO</p><h3>Workshop seats</h3><p>A second fixture checks a unique title, nullable Boolean, and a seat hold that survives when its workshop is deleted. SQLite clears the reference rather than deleting the hold.</p><a href="https://github.com/husseinahmad7/classdesk-cot/blob/main/schema/workshop-django.json">Read the workshop fixture ↗</a></article>
+    </div>
+  </section>
+
+  <section class="package" id="start" aria-labelledby="start-title">
+    <div class="shell start-grid">
+      <div><p class="eyebrow">03 / TRY IT</p><h2 id="start-title">Build. Check. Inspect.</h2><p>Install Rust 1.94+ and SQLite 3.37+. Start with a fresh, disposable database. These are local commands; this page does not run the compiler or upload your data.</p></div>
+      <div class="terminal">
+        <div class="terminal-top"><span aria-hidden="true">● ● ●</span> <span>shell</span><button id="copy" hidden type="button">Copy commands</button></div>
+        <pre><code id="commands">git clone https://github.com/husseinahmad7/classdesk-cot.git
+cd classdesk-cot
+cargo build --locked
+./target/debug/classdesk-schema check schema/quiz-django.json
+./target/debug/classdesk-schema emit-sql schema/quiz-django.json &gt; quiz.sql
+sqlite3 quiz-example.sqlite3 &lt; quiz.sql</code></pre>
+        <p id="copy-status" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="shell section limits" aria-labelledby="limits-title">
+    <p class="eyebrow">04 / COMPATIBILITY BOUNDARY</p>
+    <h2 id="limits-title">Narrow on purpose.</h2>
+    <div class="example-grid">
+      <div><h3>Included</h3><p>Auto IDs, a few scalar fields, foreign keys to included IDs, nullability, single and compound uniqueness, and two delete policies. Tests run in Django and SQLite, and the Cot demo is checked across a restart.</p></div>
+      <div><h3>Not included</h3><p>No Python app execution, records, migration history, arbitrary Django projects, auth portability, PostgreSQL, or claims of production readiness.</p></div>
+    </div>
+    <a href="https://github.com/husseinahmad7/classdesk-cot/blob/main/COMPATIBILITY.md">Read the full schema contract ↗</a>
+  </section>
+</main>
+<footer class="shell footer"><span>ClassDesk Cot / public preview</span><a href="https://husseinahmad7.github.io/classdesk-loom/">ClassDesk Loom · the Frappe-style project ↗</a></footer>
+</body>
+</html>

@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "table": "quiz_attempt",
+      "fields": [
+        {
+          "name": "id",
+          "column": "id",
+          "type": "BigAutoField",
+          "nullable": false,
+          "primary_key": true,
+          "unique": true
+        }
+      ],
+      "unique_together": []
+    },
+    {
+      "table": "quiz_question",
+      "fields": [
+        {
+          "name": "id",
+          "column": "id",
+          "type": "BigAutoField",
+          "nullable": false,
+          "primary_key": true,
+          "unique": true
+        }
+      ],
+      "unique_together": []
+    },
+    {
+      "table": "quiz_answer",
+      "fields": [
+        {
+          "name": "id",
+          "column": "id",
+          "type": "BigAutoField",
+          "nullable": false,
+          "primary_key": true,
+          "unique": true
+        },
+        {
+          "name": "attempt",
+          "column": "attempt_id",
+          "type": "ForeignKey",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "references": {
+            "table": "quiz_attempt",
+            "column": "id",
+            "on_delete": "CASCADE",
+            "db_constraint": true
+          }
+        },
+        {
+          "name": "question",
+          "column": "question_id",
+          "type": "ForeignKey",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "references": {
+            "table": "quiz_question",
+            "column": "id",
+            "on_delete": "CASCADE",
+            "db_constraint": true
+          }
+        }
+      ],
+      "unique_together": [
+        [
+          "attempt_id",
+          "question_id"
+        ]
+      ]
+    }
+  ]
+}

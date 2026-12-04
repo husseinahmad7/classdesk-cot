@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "table": "workshop_session",
+      "fields": [
+        {
+          "name": "id",
+          "column": "id",
+          "type": "AutoField",
+          "nullable": false,
+          "primary_key": true,
+          "unique": true
+        },
+        {
+          "name": "title",
+          "column": "title",
+          "type": "TextField",
+          "nullable": false,
+          "primary_key": false,
+          "unique": true
+        },
+        {
+          "name": "capacity",
+          "column": "capacity",
+          "type": "IntegerField",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false
+        }
+      ],
+      "unique_together": []
+    },
+    {
+      "table": "workshop_seat_hold",
+      "fields": [
+        {
+          "name": "id",
+          "column": "id",
+          "type": "BigAutoField",
+          "nullable": false,
+          "primary_key": true,
+          "unique": true
+        },
+        {
+          "name": "workshop",
+          "column": "workshop_id",
+          "type": "ForeignKey",
+          "nullable": true,
+          "primary_key": false,
+          "unique": false,
+          "references": {
+            "table": "workshop_session",
+            "column": "id",
+            "on_delete": "SET_NULL",
+            "db_constraint": true
+          }
+        },
+        {
+          "name": "label",
+          "column": "label",
+          "type": "TextField",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false
+        },
+        {
+          "name": "confirmed",
+          "column": "confirmed",
+          "type": "BooleanField",
+          "nullable": true,
+          "primary_key": false,
+          "unique": false
+        }
+      ],
+      "unique_together": [
+        [
+          "workshop_id",
+          "label"
+        ]
+      ]
+    }
+  ]
+}

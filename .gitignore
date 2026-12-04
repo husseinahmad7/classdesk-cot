@@ -1,0 +1,6 @@
+/target/
+/classdesk.sqlite3*
+__pycache__/
+/.venv/
+/quiz.sql
+/quiz-example.sqlite3*
