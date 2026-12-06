@@ -16,3 +16,4 @@ cp "$CARGO_TARGET_DIR/debug/classdesk-helpdesk" "$build_dir/v1"
 cargo build --locked
 cp "$CARGO_TARGET_DIR/debug/classdesk-helpdesk" "$build_dir/v2"
 python3 -u tests/upgrade_flow.py "$build_dir/v1" "$build_dir/v2"
+python3 -u tests/settings_flow.py "$build_dir/v2"

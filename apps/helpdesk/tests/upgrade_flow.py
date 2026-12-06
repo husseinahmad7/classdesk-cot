@@ -74,6 +74,8 @@ def run(binary, mode, directory, bootstrap=False):
         port = sock.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
+    env["HELPDESK_MODE"] = "demo"
+    env.pop("HELPDESK_DB_FILE", None)
     for name, password in passwords.items():
         key = "HELPDESK_" + name.upper().replace("-", "_") + "_PASSWORD"
         env.pop(key, None)

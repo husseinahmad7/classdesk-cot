@@ -55,6 +55,17 @@ fn notice(status: StatusCode, message: &'static str) -> cot::Result<Response> {
     private(message.with_status(status))
 }
 
+pub(crate) async fn has_non_demo_roles(db: &Database) -> cot::Result<bool> {
+    let [a, b, c] = crate::settings::DEMO_ACCOUNTS.map(|(name, _, _)| name);
+    let rows = db
+        .raw_as_with::<Actor>(
+            "SELECT id,username,is_agent FROM helpdesk_roles WHERE username NOT IN (?,?,?) LIMIT 1",
+            &[&a, &b, &c],
+        )
+        .await?;
+    Ok(!rows.is_empty())
+}
+
 async fn actor(auth: &Auth, db: &Database) -> cot::Result<Option<Actor>> {
     let user = auth.user();
     let Some(name) = user.username() else {

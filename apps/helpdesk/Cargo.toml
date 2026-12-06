@@ -11,5 +11,6 @@ category = []
 
 [dependencies]
 async-trait = "0.1"
+clap = "4.6"
 cot = { version = "=0.8.0", default-features = false, features = ["sqlite"] }
 rand = "0.9"

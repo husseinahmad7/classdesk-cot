@@ -1,4 +1,6 @@
+mod accounts;
 mod migrations;
+mod settings;
 mod views;
 
 use async_trait::async_trait;
@@ -9,6 +11,7 @@ use cot::config::{
 use cot::middleware::{AuthMiddleware, SessionMiddleware};
 use cot::project::{MiddlewareContext, RegisterAppsContext, RootHandler, RootHandlerBuilder};
 use cot::{App, AppBuilder, Project, ProjectContext};
+use settings::{DEMO_ACCOUNTS, Mode, invalid};
 
 struct HelpDesk;
 
@@ -28,21 +31,19 @@ impl App for HelpDesk {
 
     async fn init(&self, ctx: &mut ProjectContext) -> cot::Result<()> {
         let db = ctx.database();
-        for (username, variable, is_agent) in [
-            ("requester-a", "HELPDESK_REQUESTER_A_PASSWORD", false),
-            ("requester-b", "HELPDESK_REQUESTER_B_PASSWORD", false),
-            ("agent", "HELPDESK_AGENT_PASSWORD", true),
-        ] {
+        if Mode::load()? == Mode::Configured {
+            return accounts::refuse_demo_accounts(db).await;
+        }
+        if views::has_non_demo_roles(db).await? {
+            return Err(invalid(
+                "Demo mode refuses a database containing configured accounts",
+            ));
+        }
+        for (username, variable, is_agent) in DEMO_ACCOUNTS {
             if let Ok(password) = std::env::var(variable) {
                 if DatabaseUser::get_by_username(db, username).await?.is_none() {
-                    DatabaseUser::create_user(db, username, password).await?;
+                    accounts::create(db, username, password, is_agent).await?;
                 }
-                db.raw_with(
-                    "INSERT INTO helpdesk_roles(username,is_agent) VALUES (?,?)
-                     ON CONFLICT(username) DO NOTHING",
-                    &[&username, &is_agent],
-                )
-                .await?;
             }
         }
         Ok(())
@@ -56,19 +57,29 @@ impl Project for LocalProject {
     }
 
     fn config(&self, _: &str) -> cot::Result<ProjectConfig> {
+        let mode = Mode::load()?;
+        let db_url = mode.database_url()?;
         Ok(ProjectConfig::builder()
-            .database(
-                DatabaseConfig::builder()
-                    .url("sqlite://helpdesk.sqlite3?mode=rwc")
-                    .build(),
-            )
+            .database(DatabaseConfig::builder().url(db_url.as_str()).build())
             .auth_backend(AuthBackendConfig::Database)
             .middlewares(
                 MiddlewareConfig::builder()
-                    .session(SessionMiddlewareConfig::builder().secure(false).build())
+                    .session(
+                        SessionMiddlewareConfig::builder()
+                            .secure(mode == Mode::Configured)
+                            .name(match mode {
+                                Mode::Demo => "helpdesk_demo".into(),
+                                Mode::Configured => "__Host-helpdesk".into(),
+                            })
+                            .build(),
+                    )
                     .build(),
             )
             .build())
+    }
+
+    fn register_tasks(&self, cli: &mut cot::cli::Cli) {
+        cli.add_task(accounts::CreateAccount);
     }
 
     fn register_apps(&self, apps: &mut AppBuilder, _: &RegisterAppsContext) {
