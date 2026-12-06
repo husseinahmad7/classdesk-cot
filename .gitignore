@@ -4,3 +4,6 @@ __pycache__/
 /.venv/
 /quiz.sql
 /quiz-example.sqlite3*
+
+/apps/helpdesk/target/
+/apps/helpdesk/helpdesk.sqlite3*

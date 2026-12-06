@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help-desk ticket {{ ticket.id }}</title>
+<body style="max-width:56rem;margin:2rem auto;padding:1rem;font:1.05rem system-ui"><a href="/">Back to tickets</a>
+<h1 dir="auto">{{ ticket.subject }}</h1><p>Ticket #{{ ticket.id }} · <b id="status">{{ ticket.status }}</b></p>
+<p dir="auto" style="white-space:pre-wrap">{{ ticket.body }}</p>
+{% if category_enabled %}<p>Category: <span id="category" dir="auto">{% match ticket.category %}{% when Some with (value) %}{{ value }}{% when None %}Not set{% endmatch %}</span></p>{% endif %}
+{% if agent %}{% if let Some(next) = ticket.next() %}
+<form method="post" action="/tickets/{{ ticket.id }}/transition/"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="{{ next }}"><button>Set status to {{ next }}</button></form>
+{% endif %}{% endif %}
+</body></html>

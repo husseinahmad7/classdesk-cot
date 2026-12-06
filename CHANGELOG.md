@@ -17,3 +17,10 @@
   can read aggregate counts only.
 - Exercise admin changes, viewer denial, aggregate updates and database persistence
   using the real HTTP app, including a project freshly emitted by the scaffolder.
+
+## Help-desk app proof
+
+- Added a second independent Cot app with owner-scoped requester views, a
+  read/write agent queue, and validated state transitions.
+- Verified an in-place Cot v1 → v2 migration adding nullable ticket category,
+  restarted data retention, and two independent requester sessions.

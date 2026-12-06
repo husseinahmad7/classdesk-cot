@@ -123,3 +123,11 @@ a student's active flag, then check the dashboard and `/api/overview/`. The numb
 come from the same database. A separately bootstrapped viewer may read only
 the counts, not open or change admin records. This is a reusable app starter
 built on Cot, not a new ORM/auth implementation or a Django-compatible runtime.
+
+## A second complete app: help desk
+
+[Run the local Cot help-desk app](apps/helpdesk/README.md). Two requesters can
+submit and read their own tickets, an agent can transition allowed states, and
+the SQLite upgrade adds an optional category without replacing v1 rows.
+Run `apps/helpdesk/tests/run.sh` to verify both an in-place v1 → v2 upgrade and a
+fresh v2 install.

@@ -1,0 +1,15 @@
+[package]
+name = "classdesk-helpdesk"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[features]
+default = ["category"]
+category = []
+
+[dependencies]
+async-trait = "0.1"
+cot = { version = "=0.8.0", default-features = false, features = ["sqlite"] }
+rand = "0.9"

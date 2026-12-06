@@ -48,3 +48,5 @@ jobs:
           python tests/django_oracle.py
           python tools/export_django_fixture.py --fixture quiz | diff -u schema/quiz-django.json -
           python tools/export_django_fixture.py --fixture workshop | diff -u schema/workshop-django.json -
+      - name: Verify help-desk fresh install and in-place upgrade
+        run: CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" apps/helpdesk/tests/run.sh
