@@ -102,3 +102,24 @@ The extractor loads the two fictional fixture definitions in its own file. It
 does not import your Django application or inspect its database.
 
 Compare both tools in the [ClassDesk bridge guide](BRIDGES.md).
+
+## Scaffold a complete local Cot app
+
+```sh
+cargo build --locked
+./target/debug/classdesk-new ./my-school-app
+cd ./my-school-app
+cargo build --locked
+```
+
+The generated folder is standalone and carries its locked dependencies,
+configuration, initial migration, typed ORM models, database login, stock Cot
+admin, HTML dashboard, read-only JSON, and HTTP smoke test. It omits the schema
+bridge and the quiz migration. The generator refuses to overwrite a directory.
+Follow the generated README to start on loopback.
+
+Try it: sign in as the local operator, create one class and two students, change
+a student's active flag, then check the dashboard and `/api/overview/`. The numbers
+come from the same database. A separately bootstrapped viewer may read only
+the counts, not open or change admin records. This is a reusable app starter
+built on Cot, not a new ORM/auth implementation or a Django-compatible runtime.

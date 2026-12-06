@@ -31,6 +31,17 @@ jobs:
           python tests/schema_cli.py target/debug/classdesk-schema
           python tests/quiz_migration.py target/debug/classdesk
           python tests/smoke.py target/debug/classdesk
+          python tests/app_flow.py target/debug/classdesk
+      - name: Generate and exercise a standalone app
+        run: |
+          target/debug/classdesk-new "$RUNNER_TEMP/scaffold"
+          if target/debug/classdesk-new "$RUNNER_TEMP/scaffold"; then
+            echo "Scaffold unexpectedly accepted an existing folder"
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/scaffold"
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo +1.94.0 build --locked
+          python tests/app_flow.py "$GITHUB_WORKSPACE/target/debug/classdesk"
       - name: Django fixture oracle
         run: |
           python -m pip install "Django==5.2.11"

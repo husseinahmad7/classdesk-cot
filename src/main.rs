@@ -1,4 +1,6 @@
+mod access;
 mod migrations;
+mod views;
 
 use async_trait::async_trait;
 use cot::admin::{AdminApp, AdminModel, AdminModelManager, DefaultAdminModelManager};
@@ -10,6 +12,7 @@ use cot::db::{Auto, ForeignKey, LimitedString, model};
 use cot::form::Form;
 use cot::middleware::{AuthMiddleware, SessionMiddleware};
 use cot::project::{MiddlewareContext, RegisterAppsContext, RootHandler, RootHandlerBuilder};
+use cot::router::Router;
 use cot::static_files::StaticFilesMiddleware;
 use cot::{App, AppBuilder, Project, ProjectContext};
 use std::fmt;
@@ -52,16 +55,25 @@ struct ClassDesk;
 #[async_trait]
 impl App for ClassDesk {
     fn name(&self) -> &'static str {
-        env!("CARGO_PKG_NAME")
+        "classdesk"
+    }
+
+    fn router(&self) -> Router {
+        views::router()
     }
 
     async fn init(&self, ctx: &mut ProjectContext) -> cot::Result<()> {
-        if let Ok(password) = std::env::var("CLASSDESK_BOOTSTRAP_PASSWORD") {
-            if DatabaseUser::get_by_username(ctx.database(), "demo")
-                .await?
-                .is_none()
-            {
-                DatabaseUser::create_user(ctx.database(), "demo", password).await?;
+        for (username, variable) in [
+            (access::OPERATOR, "CLASSDESK_BOOTSTRAP_PASSWORD"),
+            (access::VIEWER, "CLASSDESK_VIEWER_BOOTSTRAP_PASSWORD"),
+        ] {
+            if let Ok(password) = std::env::var(variable) {
+                if DatabaseUser::get_by_username(ctx.database(), username)
+                    .await?
+                    .is_none()
+                {
+                    DatabaseUser::create_user(ctx.database(), username, password).await?;
+                }
             }
         }
         Ok(())
@@ -104,13 +116,14 @@ impl Project for LocalProject {
 
     fn register_apps(&self, apps: &mut AppBuilder, _: &RegisterAppsContext) {
         apps.register(DatabaseUserApp::new());
-        apps.register_with_views(AdminApp::new(), "/admin/");
-        apps.register(ClassDesk);
+        apps.register_with_views(AdminApp::new(), access::ADMIN_MOUNT);
+        apps.register_with_views(ClassDesk, "");
     }
 
     fn middlewares(&self, handler: RootHandlerBuilder, ctx: &MiddlewareContext) -> RootHandler {
         handler
             .middleware(StaticFilesMiddleware::from_context(ctx))
+            .middleware(access::OperatorGate)
             .middleware(AuthMiddleware::new())
             .middleware(SessionMiddleware::from_context(ctx))
             .build()

@@ -401,6 +401,7 @@ dependencies = [
  "cot",
  "serde",
  "serde_json",
+ "tower",
 ]
 
 [[package]]

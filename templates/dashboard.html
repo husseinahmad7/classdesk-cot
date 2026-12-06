@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClassDesk dashboard</title>
+<style>
+body{margin:auto;max-width:65rem;padding:clamp(1rem,5vw,4rem);color:#15252a;background:#eef5f3;font:1rem/1.55 system-ui,sans-serif}
+header{border-bottom:1px solid #8baca3}
+h1{font:600 clamp(2.25rem,8vw,4.25rem)/1.1 Georgia,serif;margin:.3rem 0 1rem}
+p{max-width:64ch}
+a{color:#155650;text-underline-offset:.2em}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1rem}
+dl div{background:#fff;border:1px solid #8baca3;border-radius:.6rem;padding:1.2rem}
+dt{font-weight:600}
+dd{margin:0;color:#174c48;font-size:2.6rem;font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:1rem}
+</style>
+</head>
+<body><header><p>CLASSDESK / SCHOOL OPERATIONS</p><h1>School overview</h1></header>
+<main><p>Manage your classes and students in the admin. The overview reflects the records currently in the database.</p>
+<dl>
+<div><dt>Classes</dt><dd id="classes">{{ counts.classes }}</dd></div>
+<div><dt>Students</dt><dd id="students">{{ counts.students }}</dd></div>
+<div><dt>Active students</dt><dd id="active-students">{{ counts.active_students }}</dd></div>
+</dl>
+<nav aria-label="School tools"><a href="/admin/">Manage records</a><a href="/api/overview/">View JSON overview</a></nav>
+</main></body></html>

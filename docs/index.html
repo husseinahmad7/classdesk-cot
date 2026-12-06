@@ -12,7 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top shell">
   <a class="wordmark" href="#main"><span class="mark" aria-hidden="true">C/</span> ClassDesk <span>Cot</span></a>
-  <nav aria-label="Main"><a href="#example">Example</a><a href="#start">Setup</a><a class="source" href="https://github.com/husseinahmad7/classdesk-cot">Source ↗</a></nav>
+  <nav aria-label="Main"><a href="#app">App starter</a><a href="#example">Example</a><a href="#start">Setup</a><a class="source" href="https://github.com/husseinahmad7/classdesk-cot">Source ↗</a></nav>
 </header>
 <main id="main">
   <section class="hero shell">
@@ -23,7 +23,19 @@
     <dl class="metrics"><div><dt>02</dt><dd>independent fixtures</dd></div><div><dt>15</dt><dd>refused input cases</dd></div><div><dt>01</dt><dd>tested database engine</dd></div></dl>
   </section>
 
-  <section class="package" aria-labelledby="flow-title">
+  <section class="package" id="app" aria-labelledby="app-title">
+    <div class="shell start-grid">
+      <div><p class="eyebrow">FULL-APP STARTER</p><h2 id="app-title">Start with a working app.</h2>
+      <p>Generate a standalone, dependency-locked Cot project with SQLite, login, an operator admin, and a dashboard and JSON overview backed by its ORM. A viewer can see aggregate counts but cannot modify records.</p>
+      <p>The starter is separate from the Django schema bridge. It is an example to build on, not a production school management system.</p></div>
+      <div class="terminal"><div class="terminal-top"><span aria-hidden="true">● ● ●</span> <span>shell</span></div><pre><code>cargo build --locked
+./target/debug/classdesk-new ./my-school-app
+cd ./my-school-app
+cargo build --locked</code></pre></div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="flow-title">
     <div class="shell">
       <p class="eyebrow">01 / THE PIPELINE</p>
       <h2 id="flow-title">The input is metadata,<br>not a Django app.</h2>

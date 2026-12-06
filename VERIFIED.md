@@ -11,3 +11,20 @@ All test databases and data are disposable.
 | Django oracle | Real Django schema matched the serialized metadata for both fixture families. Verified source-side duplicate rejection and quiz foreign-key errors. |
 
 Neither a live Django application migration nor production deployment was tested.
+
+## App starter preview
+
+- Ran the actual school HTTP flow with both the root binary and a fresh generated
+  project's binary. The generated project built with the included lockfile.
+- Guest dashboard requests redirected to login and guest API reads got 401.
+  A real viewer session read only the aggregate overview; admin listing, edit,
+  creation and deletion requests got 403.
+- The operator created a class and two students using the admin, marked the
+  second student active, restarted the application, and deleted the class.
+  Dashboard and JSON counts agreed at every step and both students were removed.
+- A second generation attempt refused to overwrite the generated directory.
+- The existing schema CLI tests, quiz startup migration and admin smoke all pass.
+
+Tests use loopback and disposable SQLite only. The seeded operator/viewer split
+is not general RBAC, and public deployment, TLS and hardened authentication
+are not part of this preview.
