@@ -1,5 +1,7 @@
 """Exercise configured-mode login behind an ephemeral, loopback-only TLS proxy."""
 import http.client
+from importlib.metadata import version
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -16,6 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 
 binary = str(Path(sys.argv[1]).resolve(strict=True))
 chrome = os.getenv("CHROMIUM")
+assert version("playwright") == "1.62.0", "Install the pinned requirements-browser.txt"
 subject = "استفسار تجريبي / configured-mode check"
 
 with tempfile.TemporaryDirectory() as scratch:
@@ -68,14 +71,18 @@ with tempfile.TemporaryDirectory() as scratch:
             pass
 
     try:
-        for _ in range(100):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
             if upstream.poll() is not None:
                 raise RuntimeError("configured server failed to start")
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=.2):
+            with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as conn:
+                try:
+                    conn.request("GET", "/login/")
+                    with conn.getresponse() as response:
+                        assert response.status == 200, response.status
                     break
-            except OSError:
-                time.sleep(.1)
+                except OSError:
+                    time.sleep(.1)
         else:
             raise RuntimeError("server start timed out")
         with ThreadingHTTPServer(("127.0.0.1", 0), LocalProxy) as server:
@@ -88,6 +95,8 @@ with tempfile.TemporaryDirectory() as scratch:
             try:
                 with sync_playwright() as w:
                     browser = w.chromium.launch(executable_path=chrome)
+                    assert browser.version == "151.0.7922.34", browser.version
+                    print(f"Chromium {browser.version}; Playwright {version('playwright')}")
                     def sign_in(name):
                         # Trust is bypassed for this one locally generated test cert, not for deployment.
                         context = browser.new_context(ignore_https_errors=True)

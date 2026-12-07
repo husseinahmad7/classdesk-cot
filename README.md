@@ -131,3 +131,10 @@ submit and read their own tickets, an agent can transition allowed states, and
 the SQLite upgrade adds an optional category without replacing v1 rows.
 Run `apps/helpdesk/tests/run.sh` to verify both an in-place v1 → v2 upgrade and a
 fresh v2 install.
+
+## Reproduce the no-secret release gate
+
+See [release checks](docs/verify-release.md) for the pinned toolchain, browser,
+and the same single command used in CI. The entry point verifies the school
+starter, schema bridge, help-desk upgrade and native snapshot/restore without
+contacting or deploying a real service.
