@@ -113,8 +113,56 @@ and Cot's migration table to verify upgrade rather than a reset.
 
 Keep this preview on loopback and use synthetic data only. The demo contains a fixed two-role policy and
 session-bound form tokens, not general RBAC or production auth. It has no TLS,
-registration, recovery, email, hosted deployment, backup, rollback or concurrency
+registration, recovery, email, hosted deployment, automated backup policy, rollback or concurrency
 claim. Do not downgrade a real database by starting v1 on an upgraded file.
 This app calls Cot's database API with bound parameters for owner-scoped reads
 and a compare-and-set status update. It does not run Python apps or establish
 Django compatibility.
+
+## Native SQLite backup and restore
+
+In **configured** mode only, use a new absolute filename in a directory owned by
+the service account with no group or public permissions (for example, mode
+0700). Treat every snapshot as sensitive: it includes tickets and password
+hashes. Protect it with the same access controls as the live database.
+
+```sh
+# Set HELPDESK_DB_FILE to the running source database before backing it up.
+target/debug/classdesk-helpdesk database-report
+target/debug/classdesk-helpdesk backup-db /private/snapshots/helpdesk-01.sqlite3
+
+# Restore into a different, unused path. The snapshot is read-only input.
+HELPDESK_DB_FILE=/private/snapshots/helpdesk-01.sqlite3 \
+  target/debug/classdesk-helpdesk restore-db /private/restores/helpdesk-copy.sqlite3
+```
+
+These commands do not stop or modify the live database, switch the application
+to the restore, or overwrite existing names. They use Cot's bundled SQLite
+connection and [bound `VACUUM INTO`](https://sqlite.org/lang_vacuum.html#vacuuminto),
+not a raw copy of a running database. The generated database is checked with
+SQLite integrity and foreign-key checks and compared to the binary's known
+help-desk schema version. It is staged under the private destination, synced,
+and then placed with an atomic no-overwrite link; the destination filesystem
+must support regular files, hard links and directory sync. Staging starts at
+0600 and is private. A power cut can leave incomplete hidden staging files;
+inspect and remove stale staging artifacts only after confirming no operation
+is still writing them. If directory sync fails after the final filename was
+created, the command reports that ambiguity rather than silently retrying.
+Check the restore separately before any operator decides to use it.
+
+`tests/backup_restore.py target/debug/classdesk-helpdesk` additionally needs
+Python 3.12 and OpenSSL for an ephemeral **loopback-only** TLS proxy. It proves
+an online snapshot contains ticket A and not later ticket B; restoration into a
+fresh path preserves IDs, ownership, roles, migration history and mixed-script
+text; an old session requires re-login; and a new restored ticket survives
+another restart. It verifies an invalid source is not published, destination
+collisions are refused, and a held-reader WAL test still includes a previously
+committed ticket. It checks the source's final records and hashes the original
+backup before/after restoration.
+
+Only the app's matching schema version is supported; don't use these commands
+as a cross-version downgrade or migration path. This is a same-machine
+backup/restore proof, not an operational backup policy: encrypted off-machine
+copies, rotation/retention, takeover, access audits and real production disaster
+recovery are not implemented or verified. Concurrent application startup during
+a restore is not supported; restore into a separate file.

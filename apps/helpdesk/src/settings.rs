@@ -44,24 +44,7 @@ impl Mode {
                 Self::Configured => Err(invalid("Configured mode requires HELPDESK_DB_FILE")),
             };
         };
-        let path = path
-            .to_str()
-            .ok_or_else(|| invalid("HELPDESK_DB_FILE must be a UTF-8 path"))?;
-        // Avoid SQLx URL syntax in a file path. A narrow path alphabet also
-        // prevents URL query/fragment delimiters and percent-decoding ambiguity.
-        if !path.starts_with('/')
-            || path[1..].split('/').any(|part| {
-                part.is_empty()
-                    || matches!(part, "." | "..")
-                    || !part
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-            })
-        {
-            return Err(invalid(
-                "HELPDESK_DB_FILE must be an absolute, normalized SQLite file path",
-            ));
-        }
+        let path = absolute_file_path(&path)?;
         let access = match self {
             Self::Demo => "rwc",
             Self::Configured if Path::new(path).is_file() => "rw",
@@ -69,4 +52,25 @@ impl Mode {
         };
         Ok(format!("sqlite://{path}?mode={access}"))
     }
+}
+
+pub(crate) fn absolute_file_path(path: &std::ffi::OsStr) -> cot::Result<&str> {
+    let path = path
+        .to_str()
+        .ok_or_else(|| invalid("HELPDESK_DB_FILE must be a UTF-8 path"))?;
+    // Restrict path segments to avoid SQLite URL delimiters or ambiguous path normalization.
+    if !path.starts_with('/')
+        || path[1..].split('/').any(|part| {
+            part.is_empty()
+                || matches!(part, "." | "..")
+                || !part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        })
+    {
+        return Err(invalid(
+            "HELPDESK_DB_FILE must be an absolute, normalized SQLite file path",
+        ));
+    }
+    Ok(path)
 }

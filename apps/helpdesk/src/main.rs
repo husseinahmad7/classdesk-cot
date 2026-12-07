@@ -1,4 +1,5 @@
 mod accounts;
+mod backup;
 mod migrations;
 mod settings;
 mod views;
@@ -80,6 +81,7 @@ impl Project for LocalProject {
 
     fn register_tasks(&self, cli: &mut cot::cli::Cli) {
         cli.add_task(accounts::CreateAccount);
+        backup::register(cli);
     }
 
     fn register_apps(&self, apps: &mut AppBuilder, _: &RegisterAppsContext) {

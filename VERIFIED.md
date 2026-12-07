@@ -28,3 +28,27 @@ Neither a live Django application migration nor production deployment was tested
 Tests use loopback and disposable SQLite only. The seeded operator/viewer split
 is not general RBAC, and public deployment, TLS and hardened authentication
 are not part of this preview.
+
+## Cot help-desk online backup and restore
+
+The loopback-only synthetic test in `apps/helpdesk/tests/backup_restore.py`
+passed with the bundled SQLite **3.54.1**. `database-report` used the app's Cot
+connection settings and reported rollback journal `delete`, full synchronous
+`2`, and foreign keys enabled. An explicit WAL fixture reported `wal` with
+the same synchronous and foreign-key settings.
+
+- Under active HTTPS loopback traffic, native backup captured Arabic ticket A
+  after an agent advanced its status, and before ticket B was submitted.
+- Restoring into a new file preserved roles, owners, IDs, text, status,
+  category, and migration history. The source session cookie did not grant
+  access: sign-in was required. Agent and requester permissions held after
+  restore. Ticket C written on the restored instance survived restart.
+- The original source retained its own A/B data; the immutable backup matched
+  its original SHA-256 and contents. An independent held reader kept a
+  committed ticket in WAL, and a native snapshot included that ticket.
+- Existing names (including source and symlink), non-private destinations,
+  corrupted files and foreign-key violations were rejected. Invalid output
+  never acquired its final filename.
+
+No live deployment, off-machine copy, retention policy, or crash/power-loss
+experiment was performed.
