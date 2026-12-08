@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClassDesk help desk</title>
 <body style="max-width:56rem;margin:2rem auto;padding:1rem;font:1.05rem system-ui"><h1>ClassDesk help desk</h1>
 <p>Signed in as {{ actor.username }} ({% if actor.is_agent %}agent{% else %}requester{% endif %})</p>
-<form method="post" action="/logout/"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button></form>
+<form method="post" action="{{ logout_url }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button></form>
 {% if !actor.is_agent %}
-<h2>Submit a ticket</h2><form method="post" action="/tickets/new/"><input type="hidden" name="csrf" value="{{ csrf }}">
+<h2>Submit a ticket</h2><form method="post" action="{{ create_url }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 <p><label>Subject <input dir="auto" name="subject" required maxlength="120"></label></p>
 <p><label>Details <textarea dir="auto" name="body" required maxlength="2000"></textarea></label></p>
 {% if category_enabled %}<p><label>Category (optional) <input dir="auto" name="category" maxlength="60"></label></p>{% endif %}
 <button>Submit ticket</button></form>
 {% endif %}
 <h2>{% if actor.is_agent %}Agent queue{% else %}Your tickets{% endif %}</h2>
-<ul>{% for ticket in tickets %}<li><a href="/tickets/{{ ticket.id }}/" dir="auto">{{ ticket.subject }}</a> · {{ ticket.status }}</li>{% endfor %}</ul>
+<ul>{% for link in tickets %}<li><a href="{{ link.url }}" dir="auto">{{ link.ticket.subject }}</a> · {{ link.ticket.status }}</li>{% endfor %}</ul>
 </body></html>

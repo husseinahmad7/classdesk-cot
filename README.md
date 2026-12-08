@@ -138,3 +138,9 @@ See [release checks](docs/verify-release.md) for the pinned toolchain, browser,
 and the same single command used in CI. The entry point verifies the school
 starter, schema bridge, help-desk upgrade and native snapshot/restore without
 contacting or deploying a real service.
+
+### Two apps in one installation
+
+The [composite preview](apps/composite/) installs School and Help Desk in one
+Cot project and tests upgrading Help Desk without changing the School records.
+Run `apps/composite/tests/run.sh` for the one-database proof.

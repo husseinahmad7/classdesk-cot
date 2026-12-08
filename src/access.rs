@@ -9,22 +9,30 @@ use std::{
 };
 use tower::{Layer, Service};
 
-pub(crate) const ADMIN_MOUNT: &str = "/admin/";
-pub(crate) const ADMIN_LOGIN: &str = "/admin/login/";
 pub(crate) const OPERATOR: &str = "demo";
 pub(crate) const VIEWER: &str = "viewer";
 
 #[derive(Clone, Copy)]
-pub(crate) struct OperatorGate;
+pub struct OperatorGate {
+    mount: &'static str,
+}
+
+impl OperatorGate {
+    /// Restrict the stock admin routes below a literal mount, e.g. "/admin/".
+    pub fn new(mount: &'static str) -> Self {
+        assert!(mount.starts_with('/') && mount.ends_with('/') && mount.len() > 1);
+        Self { mount }
+    }
+}
 
 #[derive(Clone)]
-pub(crate) struct OperatorService<S>(S);
+pub struct OperatorService<S>(S, &'static str);
 
 impl<S> Layer<S> for OperatorGate {
     type Service = OperatorService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        OperatorService(inner)
+        OperatorService(inner, self.mount)
     }
 }
 
@@ -44,8 +52,9 @@ where
     fn call(&mut self, request: Request) -> Self::Future {
         // Cot matches this static prefix using the literal request path.
         let path = request.uri().path();
-        if (path == ADMIN_MOUNT.trim_end_matches('/') || path.starts_with(ADMIN_MOUNT))
-            && path != ADMIN_LOGIN
+        let prefix = self.1;
+        if (path == prefix.trim_end_matches('/') || path.starts_with(prefix))
+            && path.strip_prefix(prefix) != Some("login/")
         {
             let auth = request.extensions().get::<Auth>();
             let response = match auth {

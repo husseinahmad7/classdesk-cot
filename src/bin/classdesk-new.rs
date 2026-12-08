@@ -5,6 +5,7 @@ const FILES: &[(&str, &str)] = &[
     ("Cargo.lock", include_str!("../../Cargo.lock")),
     ("README.md", include_str!("../../starter/README.md")),
     (".gitignore", include_str!("../../.gitignore")),
+    ("src/lib.rs", include_str!("../lib.rs")),
     ("src/main.rs", include_str!("../main.rs")),
     ("src/access.rs", include_str!("../access.rs")),
     ("src/views.rs", include_str!("../views.rs")),

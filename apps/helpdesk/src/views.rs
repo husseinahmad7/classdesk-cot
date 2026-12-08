@@ -5,9 +5,9 @@ use cot::form::{Form, FormResult};
 use cot::html::Html;
 use cot::request::{Request, extractors::Path};
 use cot::response::{IntoResponse, Redirect, Response};
-use cot::router::{Route, Router, method::get};
+use cot::router::{Route, Router, Urls, method::get};
 use cot::session::Session;
-use cot::{StatusCode, Template};
+use cot::{StatusCode, Template, reverse};
 
 #[derive(Debug, Clone)]
 #[model(table_name = "helpdesk_roles")]
@@ -71,10 +71,14 @@ async fn actor(auth: &Auth, db: &Database) -> cot::Result<Option<Actor>> {
     let Some(name) = user.username() else {
         return Ok(None);
     };
+    by_username(db, name.as_ref()).await
+}
+
+async fn by_username(db: &Database, name: &str) -> cot::Result<Option<Actor>> {
     Ok(db
         .raw_as_with::<Actor>(
             "SELECT id,username,is_agent FROM helpdesk_roles WHERE username=?",
-            &[&name.as_ref()],
+            &[&name],
         )
         .await?
         .into_iter()
@@ -109,19 +113,27 @@ struct LoginForm {
 struct LoginPage {
     csrf: String,
     invalid: bool,
+    login_url: String,
 }
 
-async fn login_page(session: Session) -> cot::Result<Response> {
+async fn login_page(session: Session, urls: Urls) -> cot::Result<Response> {
     private(Html::new(
         LoginPage {
             csrf: csrf(&session).await?,
             invalid: false,
+            login_url: reverse!(urls, "login")?,
         }
         .render()?,
     ))
 }
 
-async fn login(auth: Auth, session: Session, mut req: Request) -> cot::Result<Response> {
+async fn login(
+    auth: Auth,
+    session: Session,
+    db: Database,
+    urls: Urls,
+    mut req: Request,
+) -> cot::Result<Response> {
     let FormResult::Ok(form) = LoginForm::from_request(&mut req).await? else {
         return notice(StatusCode::BAD_REQUEST, "Invalid login form.");
     };
@@ -129,16 +141,20 @@ async fn login(auth: Auth, session: Session, mut req: Request) -> cot::Result<Re
         return notice(StatusCode::FORBIDDEN, "Invalid form token.");
     }
     let credentials = DatabaseUserCredentials::new(form.username, form.password);
-    if let Some(user) = auth.authenticate(&credentials).await? {
+    if let Some(user) = auth.authenticate(&credentials).await?
+        && let Some(name) = user.username()
+        && by_username(&db, name.as_ref()).await?.is_some()
+    {
         auth.login(user).await?;
         session.remove::<String>("form_token").await?;
-        return private(Redirect::new("/"));
+        return private(Redirect::new(reverse!(urls, "desk")?));
     }
     private(
         Html::new(
             LoginPage {
                 csrf: csrf(&session).await?,
                 invalid: true,
+                login_url: reverse!(urls, "login")?,
             }
             .render()?,
         )
@@ -151,7 +167,12 @@ struct LogoutForm {
     csrf: String,
 }
 
-async fn logout(auth: Auth, session: Session, mut req: Request) -> cot::Result<Response> {
+async fn logout(
+    auth: Auth,
+    session: Session,
+    urls: Urls,
+    mut req: Request,
+) -> cot::Result<Response> {
     let FormResult::Ok(form) = LogoutForm::from_request(&mut req).await? else {
         return notice(StatusCode::BAD_REQUEST, "Invalid logout form.");
     };
@@ -159,7 +180,12 @@ async fn logout(auth: Auth, session: Session, mut req: Request) -> cot::Result<R
         return notice(StatusCode::FORBIDDEN, "Invalid form token.");
     }
     auth.logout().await?;
-    private(Redirect::new("/login/"))
+    private(Redirect::new(reverse!(urls, "login")?))
+}
+
+struct TicketLink {
+    ticket: Ticket,
+    url: String,
 }
 
 #[derive(Template)]
@@ -167,13 +193,15 @@ async fn logout(auth: Auth, session: Session, mut req: Request) -> cot::Result<R
 struct DeskPage {
     csrf: String,
     actor: Actor,
-    tickets: Vec<Ticket>,
+    tickets: Vec<TicketLink>,
+    logout_url: String,
+    create_url: String,
     category_enabled: bool,
 }
 
-async fn desk(auth: Auth, session: Session, db: Database) -> cot::Result<Response> {
+async fn desk(auth: Auth, session: Session, db: Database, urls: Urls) -> cot::Result<Response> {
     let Some(actor) = actor(&auth, &db).await? else {
-        return private(Redirect::new("/login/"));
+        return private(Redirect::new(reverse!(urls, "login")?));
     };
     let tickets = db
         .raw_as_with::<Ticket>(
@@ -181,11 +209,20 @@ async fn desk(auth: Auth, session: Session, db: Database) -> cot::Result<Respons
             &[&actor.is_agent, &actor.id],
         )
         .await?;
+    let tickets = tickets
+        .into_iter()
+        .map(|ticket| {
+            let url = reverse!(urls, "detail", id = ticket.id)?;
+            Ok(TicketLink { ticket, url })
+        })
+        .collect::<cot::Result<Vec<_>>>()?;
     private(Html::new(
         DeskPage {
             csrf: csrf(&session).await?,
             actor,
             tickets,
+            logout_url: reverse!(urls, "logout")?,
+            create_url: reverse!(urls, "create")?,
             category_enabled: cfg!(feature = "category"),
         }
         .render()?,
@@ -204,6 +241,7 @@ async fn create(
     auth: Auth,
     session: Session,
     db: Database,
+    urls: Urls,
     mut req: Request,
 ) -> cot::Result<Response> {
     let Some(actor) = actor(&auth, &db).await? else {
@@ -246,7 +284,7 @@ async fn create(
         &[&actor.id, &subject, &body],
     )
     .await?;
-    private(Redirect::new("/"))
+    private(Redirect::new(reverse!(urls, "desk")?))
 }
 
 #[derive(Template)]
@@ -256,16 +294,19 @@ struct TicketPage {
     agent: bool,
     category_enabled: bool,
     ticket: Ticket,
+    desk_url: String,
+    transition_url: String,
 }
 
 async fn detail(
     auth: Auth,
     session: Session,
     db: Database,
+    urls: Urls,
     Path(id): Path<i64>,
 ) -> cot::Result<Response> {
     let Some(actor) = actor(&auth, &db).await? else {
-        return private(Redirect::new("/login/"));
+        return private(Redirect::new(reverse!(urls, "login")?));
     };
     let Some(ticket) = db
         .raw_as_with::<Ticket>(
@@ -284,6 +325,8 @@ async fn detail(
             agent: actor.is_agent,
             category_enabled: cfg!(feature = "category"),
             ticket,
+            desk_url: reverse!(urls, "desk")?,
+            transition_url: reverse!(urls, "transition", id = id)?,
         }
         .render()?,
     ))
@@ -299,6 +342,7 @@ async fn transition(
     auth: Auth,
     session: Session,
     db: Database,
+    urls: Urls,
     Path(id): Path<i64>,
     mut req: Request,
 ) -> cot::Result<Response> {
@@ -340,19 +384,20 @@ async fn transition(
             "Ticket state changed. Reload and retry.",
         );
     }
-    private(Redirect::new(format!("/tickets/{id}/")))
+    private(Redirect::new(reverse!(urls, "detail", id = id)?))
 }
 
 pub fn router() -> Router {
     Router::with_urls([
-        Route::with_handler("/", get(desk)),
-        Route::with_handler("/login/", get(login_page).post(login)),
-        Route::with_handler("/logout/", cot::router::method::post(logout)),
-        Route::with_handler("/tickets/new/", cot::router::method::post(create)),
-        Route::with_handler("/tickets/{id}/", get(detail)),
-        Route::with_handler(
+        Route::with_handler_and_name("/", get(desk), "desk"),
+        Route::with_handler_and_name("/login/", get(login_page).post(login), "login"),
+        Route::with_handler_and_name("/logout/", cot::router::method::post(logout), "logout"),
+        Route::with_handler_and_name("/tickets/new/", cot::router::method::post(create), "create"),
+        Route::with_handler_and_name("/tickets/{id}/", get(detail), "detail"),
+        Route::with_handler_and_name(
             "/tickets/{id}/transition/",
             cot::router::method::post(transition),
+            "transition",
         ),
     ])
 }

@@ -49,4 +49,5 @@ if [ -n "$browser" ]; then
 else
     apps/helpdesk/tests/run.sh
 fi
+apps/composite/tests/run.sh
 echo 'PASS full local release gate (no deployment or external secrets)'

@@ -1,0 +1,16 @@
+[package]
+name = "classdesk-composite"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[features]
+default = ["category"]
+category = ["classdesk-helpdesk/category"]
+
+[dependencies]
+classdesk = { path = "../.." }
+classdesk-helpdesk = { path = "../helpdesk", default-features = false }
+cot = { version = "=0.8.0", default-features = false, features = ["sqlite", "json"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

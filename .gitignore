@@ -7,3 +7,7 @@ __pycache__/
 
 /apps/helpdesk/target/
 /apps/helpdesk/helpdesk.sqlite3*
+
+/apps/composite/target/
+/apps/composite/classdesk-composite.sqlite3*
+/classdesk-composite.sqlite3*
