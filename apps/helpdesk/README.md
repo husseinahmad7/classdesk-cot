@@ -162,7 +162,61 @@ backup before/after restoration.
 
 Only the app's matching schema version is supported; don't use these commands
 as a cross-version downgrade or migration path. This is a same-machine
-backup/restore proof, not an operational backup policy: encrypted off-machine
-copies, rotation/retention, takeover, access audits and real production disaster
-recovery are not implemented or verified. Concurrent application startup during
+backup/restore proof, not an operational backup policy: off-machine recovery,
+rotation/retention, takeover, access audits and production disaster recovery
+remain unverified. Concurrent application startup during
 a restore is not supported; restore into a separate file.
+
+### On-demand encrypted recovery rehearsal (preview)
+
+Use a matching help-desk preview binary, Python 3, an authenticated copy of
+age (including age-keygen), and owner-only, separate staging directories. On
+the recovery machine, generate a disposable identity and send **only** the
+public recipient to the source. Never paste or send the identity file:
+
+~~~sh
+umask 077
+age-keygen -o /private/receiver/rehearsal.key
+age-keygen -y /private/receiver/rehearsal.key
+~~~
+
+On the source, with the live configured app still running:
+
+~~~sh
+python3 scripts/encrypted_backup.py target/debug/classdesk-helpdesk seal \
+  /private/source/helpdesk.sqlite3 "$PUBLIC_RECIPIENT" \
+  /private/sender/helpdesk.age
+~~~
+
+Transfer only the ciphertext and send the printed SHA-256 receipt through
+an already trusted channel. An age recipient or a digest copied next to an
+untrusted file is not proof of who created it. On the recovery machine,
+restore into an unused path while the restored app is stopped:
+
+~~~sh
+python3 scripts/encrypted_backup.py target/debug/classdesk-helpdesk recover \
+  /private/receiver/helpdesk.age /private/receiver/rehearsal.key \
+  "$EXPECTED_SHA256" /private/receiver/recovered.sqlite3
+~~~
+
+Both paths containing sensitive staged data must be private, owned by the
+operator, and on a filesystem that supports regular files and hard links.
+The wrapper checks the expected digest while capturing a private ciphertext
+copy, waits for age to authenticate that copy, and asks Cot to verify and
+publish the database.
+Existing destinations are refused. The plaintext snapshot exists briefly in
+each side's private directory; use a protected volume where required. Process
+termination or power loss can leave staging files; remove them only after
+checking no operation is still writing. This example does not implement
+durable key storage, retention, authenticated receipt delivery, or takeover.
+
+Opt-in same-host regression, from this directory, with age and age-keygen on PATH:
+
+~~~sh
+python3 -u tests/backup_restore.py target/debug/classdesk-helpdesk --encrypted
+~~~
+
+It uses separate sender and receiver directories and processes with the
+source application stopped before recovery. It is not an independent-host
+or production test. For an off-host drill, keep the two machines and disks
+separate and make the source unavailable before opening the recovery copy.

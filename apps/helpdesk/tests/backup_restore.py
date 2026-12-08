@@ -5,6 +5,7 @@ import http.client
 from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import shutil
 from pathlib import Path
 import re
 import secrets
@@ -21,7 +22,11 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import HTTPSHandler, HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
+if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--encrypted"):
+    raise SystemExit("usage: backup_restore.py BINARY [--encrypted]")
 binary = str(Path(sys.argv[1]).resolve(strict=True))
+encrypted = len(sys.argv) == 3
+wrapper = Path(__file__).resolve().parent.parent / "scripts" / "encrypted_backup.py"
 source_a = "استفسار من المصدر / Before snapshot"
 source_b = "تذكرة بعد النسخ / After snapshot"
 restored_c = "تذكرة الاستعادة / Restored write"
@@ -180,6 +185,27 @@ with tempfile.TemporaryDirectory(prefix="cot-snapshot-") as output:
     source = root / "source.sqlite3"
     backup = root / "backup.sqlite3"
     restored = root / "restored.sqlite3"
+    if encrypted:
+        sender, receiver = root / "sender", root / "receiver"
+        sender.mkdir(mode=0o700)
+        receiver.mkdir(mode=0o700)
+        identity = receiver / "identity.txt"
+        subprocess.run(["age-keygen", "-o", identity], check=True, capture_output=True)
+        assert stat.S_IMODE(identity.stat().st_mode) == 0o600
+        recipient = subprocess.check_output(["age-keygen", "-y", identity], text=True).strip()
+        sealed = sender / "sealed.age"
+        transferred = receiver / "transferred.age"
+        restored = receiver / "restored.sqlite3"
+        proof_env = {k: v for k, v in env_base.items() if k not in {"AGE_IDENTITIES", "AGE_RECIPIENTS"}}
+
+        def transport(directory, *args, success=True):
+            out = subprocess.run(
+                [sys.executable, wrapper, binary, *args], env=proof_env, cwd=directory,
+                capture_output=True, text=True, timeout=40,
+            )
+            assert (out.returncode == 0) == success, (args[0], out.stdout, out.stderr)
+            return out.stdout.strip() if success else out.stderr
+
     source.touch(mode=0o600)
     for username, (role, password) in credentials.items():
         command(source, "create-account", username, role, password=password)
@@ -201,6 +227,14 @@ with tempfile.TemporaryDirectory(prefix="cot-snapshot-") as output:
             assert snapshot(source) == first and snapshot(backup) == first
             assert stat.S_IMODE(backup.stat().st_mode) == 0o600
             backup_hash = digest(backup)
+            if encrypted:
+                sealed_digest = transport(sender, "seal", source, recipient, sealed)
+                assert re.fullmatch(r"[0-9a-f]{64}", sealed_digest)
+                assert sorted(p.name for p in sender.iterdir()) == ["sealed.age"]
+                assert stat.S_IMODE(sealed.stat().st_mode) == 0o600
+                assert sealed.read_bytes().startswith(b"age-encryption.org/v1\n")
+                transport(sender, "seal", source, recipient, sealed, success=False)
+                assert digest(sealed) == sealed_digest
             command(source, "backup-db", source, success=False)
             command(source, "backup-db", backup, success=False)
             b_id = b.create(source_b)
@@ -218,7 +252,35 @@ with tempfile.TemporaryDirectory(prefix="cot-snapshot-") as output:
             command(source, "backup-db", symlink_target, success=False)
             assert symlink_target.is_symlink() and not symlink_target.exists()
 
-        command(backup, "restore-db", restored)
+        if encrypted:
+            # This is a same-host simulation; the source server is stopped and
+            # the recovery subprocess is given only the receiver copy + receipt.
+            shutil.copyfile(sealed, transferred)
+            transferred.chmod(0o600)
+            assert digest(transferred) == sealed_digest
+            altered = receiver / "altered.age"
+            content = bytearray(transferred.read_bytes())
+            content[-1] ^= 1
+            altered.write_bytes(content)
+            recovery_args = ("recover", altered, identity)
+            assert "digest does not match" in transport(
+                receiver, *recovery_args, sealed_digest, restored, success=False)
+            assert not restored.exists()
+            # Even when the digest matches the modified file, age authentication
+            # fails and the native restore does not publish a destination.
+            assert "recovery subprocess failed" in transport(
+                receiver, *recovery_args, digest(altered), restored, success=False)
+            assert not restored.exists()
+            occupied = receiver / "occupied.sqlite3"
+            occupied.write_bytes(b"existing operator file")
+            transport(receiver, "recover", transferred, identity, sealed_digest, occupied, success=False)
+            assert occupied.read_bytes() == b"existing operator file"
+            recovery_start = time.monotonic()
+            transport(receiver, "recover", transferred, identity, sealed_digest, restored)
+            assert not list(receiver.glob("cot-unseal-*"))
+            assert digest(transferred) == sealed_digest
+        else:
+            command(backup, "restore-db", restored)
         assert snapshot(restored) == first and digest(backup) == backup_hash
         command(backup, "restore-db", restored, success=False)
         with server(restored) as port:
@@ -235,6 +297,8 @@ with tempfile.TemporaryDirectory(prefix="cot-snapshot-") as output:
             a.transition(a_id, "resolved", status=403)
             agent.transition(a_id, "resolved")
             c_id = b.create(restored_c)
+            if encrypted:
+                healthy_elapsed = time.monotonic() - recovery_start
             assert c_id != a_id
             a.request(f"/tickets/{c_id}/", status=404)
             after = snapshot(restored)
@@ -288,4 +352,8 @@ with tempfile.TemporaryDirectory(prefix="cot-snapshot-") as output:
     print(f"Engine (app connection): {baseline_engine}")
     print(f"Engine (WAL): {wal_engine}")
     print("PASS: live snapshot before B; restored A and not B; requester and agent checks; old session requires re-login; created C and restarted; source and backup retained")
+    if encrypted:
+        version = subprocess.check_output(["age", "--version"], text=True).strip()
+        print(f"PASS: age {version} sealed transport; digest and AEAD tamper rejected; existing destinations preserved")
+        print(f"Measured recovery through first ticket write on the same host: {healthy_elapsed:.3f}s")
     print("PASS: private staging, same path/collision/dangling symlink refused, invalid restore withheld, verified WAL ticket captured under held reader")
