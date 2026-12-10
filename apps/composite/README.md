@@ -21,14 +21,20 @@ From the repository root, with Rust 1.94.0 and Python available:
 apps/composite/tests/run.sh
 ```
 
-This runs two versions of the same host in a temporary directory, with
-synthetic users and plausible but fictional bilingual records. The
+The runner first boots the current version directly on an empty disposable
+database, creates and reads one record in each app with different roles, and
+restarts without supplying the original bootstrap passwords. It then exercises
+the independent upgrade path with a second disposable database. The
 initial binary excludes only Help Desk's `category` feature. The second
 binary uses normal Cot startup migrations to add a nullable Help Desk
 column. The test drives real login, form, redirect and app reads over
 HTTP, verifies permission boundaries, compares the sibling's exact stable
 tables and migration records before any new writes, and confirms that
-new writes in both apps persist across a second restart.
+new writes in both apps persist across a second restart. It compares the
+complete logical SQLite schema and the set of applied app migrations from the
+clean and upgraded paths, ignoring physical creation order and timestamps.
+This test needs no browser or external database. The full release gate also
+covers the standalone examples, backup/restore, and optional Chromium test.
 
 For manual use, build `apps/composite/Cargo.toml`, then run the
 `classdesk-composite --port 8000` binary from a new, private scratch

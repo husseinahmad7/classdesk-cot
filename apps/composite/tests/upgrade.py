@@ -238,7 +238,40 @@ def counts(operator):
     return json.loads(operator.request(API)[0])
 
 
+def schema_fingerprint(directory):
+    """Compare logical schema, not table creation order or migration timestamps."""
+    with read_db(directory) as db:
+        return db.execute(
+            "SELECT type,name,tbl_name,sql FROM sqlite_schema "
+            "WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name"
+        ).fetchall()
+
+
+def clean_install(v2):
+    """Boot the current release directly; the user need not install v1 first."""
+    with tempfile.TemporaryDirectory(prefix="classdesk-composite-clean-") as directory:
+        assert not Path(directory, WORKING_DB).exists()
+        with serve(v2, directory, bootstrap=True) as base:
+            operator, viewer, requester, other, _ = access_checks(base)
+            assert counts(viewer) == {"classes": 0, "students": 0, "active_students": 0}
+            _, students = create_school_routes(operator)
+            with read_db(directory) as db:
+                class_id, = db.execute("SELECT id FROM classdesk__school_class").fetchone()
+            create_student(operator, students, class_id, OLD_STUDENT)
+            ticket = requester.ticket(NEW_TICKET, OLD_BODY, CATEGORY)
+            other.request(ticket, expected=404)
+        with serve(v2, directory, bootstrap=False) as base:
+            _, viewer, requester, other, _ = access_checks(base)
+            assert counts(viewer) == {"classes": 1, "students": 1, "active_students": 1}
+            assert CATEGORY in requester.request(ticket)[0]
+            other.request(ticket, expected=404)
+        _, _, _, migrations = versioned_state(directory, True)
+        print("PASS current Cot version cold-installs directly, enforces roles and retains writes")
+        return schema_fingerprint(directory), {(app, name) for _, app, name, _ in migrations}
+
+
 def main(v1, v2):
+    clean_schema, clean_migrations = clean_install(v2)
     with tempfile.TemporaryDirectory(prefix="classdesk-composite-") as directory:
         with serve(v1, directory, bootstrap=True) as base:
             operator, viewer, requester, other, agent = access_checks(base)
@@ -276,6 +309,8 @@ def main(v1, v2):
             assert requester.form(DESK, DESK + "logout/", {})[1] == DESK + "login/"
 
         final_sibling, final_roles, final_tickets, final_migrations = versioned_state(directory, True)
+        assert schema_fingerprint(directory) == clean_schema, "fresh and upgraded schemas differ"
+        assert {(app, name) for _, app, name, _ in final_migrations} == clean_migrations
         assert final_roles == roles and final_migrations == current_migrations
         assert final_tickets[:2] == old_rows
         assert final_tickets[2][2:] == (NEW_TICKET, "متابعة · Follow-up", "open", CATEGORY)
@@ -299,6 +334,7 @@ def main(v1, v2):
     print("PASS separate school/requester/agent permissions before and after restart")
     print("PASS Help Desk-only nullable category migration; exact sibling schema, records and account IDs preserved")
     print("PASS new writes in both apps persist across the second restart")
+    print("PASS clean and upgraded current versions have the same logical schema and migration set")
 
 
 if __name__ == "__main__":

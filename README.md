@@ -143,4 +143,9 @@ contacting or deploying a real service.
 
 The [composite preview](apps/composite/) installs School and Help Desk in one
 Cot project and tests upgrading Help Desk without changing the School records.
-Run `apps/composite/tests/run.sh` for the one-database proof.
+Run `apps/composite/tests/run.sh` from the repository root for the focused
+candidate check. It first starts the current version directly on an empty
+SQLite database, then independently upgrades a v1 installation. Both paths
+exercise login, scoped forms, and restart with no external services; the
+resulting schemas and applied migration sets must agree. The walkthrough
+and limitations are in the [composite guide](apps/composite/README.md).
