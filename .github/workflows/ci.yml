@@ -34,3 +34,5 @@ jobs:
           python3 -m playwright install --with-deps --only-shell chromium
       - name: Run the local release gate
         run: tests/verify-release.sh --browser
+      - name: Check independent Course Enrolment starter
+        run: apps/enrolment/tests/run.sh

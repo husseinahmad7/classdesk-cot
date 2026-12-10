@@ -149,3 +149,10 @@ SQLite database, then independently upgrades a v1 installation. Both paths
 exercise login, scoped forms, and restart with no external services; the
 resulting schemas and applied migration sets must agree. The walkthrough
 and limitations are in the [composite guide](apps/composite/README.md).
+
+### Add an independent app
+
+The [Course Enrolment starter](apps/enrolment/) shows a separate Rust
+package mounted through Cot's public app interface. Run
+`apps/enrolment/tests/run.sh` for the local signed-in submission and
+role-scoped review proof.
