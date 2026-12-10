@@ -24,6 +24,9 @@ use cot::router::{
 use cot::session::Session;
 use cot::{App, ProjectContext, StatusCode, Template, reverse};
 
+#[cfg(feature = "approval-receipts")]
+pub mod receipts;
+
 const PREVIEW_USERS: [(&str, &str); 3] = [
     ("learner-a", "ENROLMENT_LEARNER_A_PASSWORD"),
     ("learner-b", "ENROLMENT_LEARNER_B_PASSWORD"),
@@ -180,6 +183,8 @@ impl App for Enrolment {
             &AddApproval,
             #[cfg(feature = "attendance-format")]
             &AddAttendanceFormat,
+            #[cfg(feature = "approval-receipts")]
+            &receipts::AddReceiptJobs,
         ])
     }
 
@@ -497,7 +502,8 @@ async fn approve(
         <Application as Model>::TABLE_NAME,
         <Member as Model>::TABLE_NAME,
     );
-    let result = db
+    #[cfg(not(feature = "approval-receipts"))]
+    let changed = db
         .raw_with(
             &update,
             &[
@@ -507,8 +513,36 @@ async fn approve(
                 &reviewer.username,
             ],
         )
-        .await?;
-    if result.rows_affected().0 == 0 {
+        .await?
+        .rows_affected()
+        .0;
+    #[cfg(feature = "approval-receipts")]
+    let changed = {
+        let mut tx = db.begin().await?;
+        let count = tx
+            .raw_with(
+                &update,
+                &[
+                    &reviewer.username,
+                    &form.application_id,
+                    &reviewer.username,
+                    &reviewer.username,
+                ],
+            )
+            .await?
+            .rows_affected()
+            .0;
+        if count != 0 {
+            let insert = format!(
+                "INSERT INTO {} (application_id, attempts, receipt) VALUES (?, 0, NULL)",
+                receipts::table()
+            );
+            tx.raw_with(&insert, &[&form.application_id]).await?;
+        }
+        tx.commit().await?;
+        count
+    };
+    if changed == 0 {
         return error(
             StatusCode::CONFLICT,
             "This application is not available to approve.",

@@ -9,7 +9,9 @@ use cot::project::{MiddlewareContext, RegisterAppsContext, RootHandler, RootHand
 use cot::{AppBuilder, Bootstrapper, Project};
 use std::io;
 
-struct LocalPreview;
+struct LocalPreview {
+    seed_users: bool,
+}
 
 impl Project for LocalPreview {
     fn cli_metadata(&self) -> cot::cli::CliMetadata {
@@ -39,7 +41,12 @@ impl Project for LocalPreview {
 
     fn register_apps(&self, apps: &mut AppBuilder, _: &RegisterAppsContext) {
         apps.register(DatabaseUserApp::new());
-        apps.register_with_views(Enrolment::preview(), "/enrol/");
+        let app = if self.seed_users {
+            Enrolment::preview()
+        } else {
+            Enrolment::unseeded()
+        };
+        apps.register_with_views(app, "/enrol/");
     }
 
     fn middlewares(&self, handler: RootHandlerBuilder, ctx: &MiddlewareContext) -> RootHandler {
@@ -53,6 +60,10 @@ impl Project for LocalPreview {
 #[tokio::main]
 async fn main() -> cot::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    #[cfg(feature = "approval-receipts")]
+    if args.first().is_some_and(|arg| arg == "receipts-once") {
+        return receipt_worker(&args[1..]).await;
+    }
     let port = match args.as_slice() {
         [] => Some(8000),
         [flag, value] if flag == "--port" => value.parse::<u16>().ok(),
@@ -60,9 +71,40 @@ async fn main() -> cot::Result<()> {
     }
     .filter(|&p| p > 0)
     .ok_or_else(|| io::Error::other("Usage: classdesk-enrolment [--port PORT]"))?;
-    let app = Bootstrapper::new(LocalPreview)
+    let app = Bootstrapper::new(LocalPreview { seed_users: true })
         .with_config_name("enrolment-preview")?
         .boot()
         .await?;
     cot::run(app, &format!("127.0.0.1:{port}")).await
+}
+
+#[cfg(feature = "approval-receipts")]
+async fn receipt_worker(args: &[String]) -> cot::Result<()> {
+    let invalid =
+        || io::Error::other("Usage: classdesk-enrolment receipts-once ID [--simulate-transient]");
+    let (id, transient) = match args {
+        [id] => (id, false),
+        [id, flag] if flag == "--simulate-transient" => (id, true),
+        _ => return Err(invalid().into()),
+    };
+    let id = id
+        .parse::<i64>()
+        .ok()
+        .filter(|&id| id > 0)
+        .ok_or_else(invalid)?;
+    let meta = std::fs::symlink_metadata("classdesk-enrolment.sqlite3")?;
+    if !meta.is_file() {
+        return Err(io::Error::other(
+            "Use the private standalone preview directory with its existing database",
+        )
+        .into());
+    }
+    let app = Bootstrapper::new(LocalPreview { seed_users: false })
+        .with_config_name("enrolment-preview")?
+        .boot()
+        .await?;
+    let outcome =
+        classdesk_enrolment::receipts::deliver(app.context().database(), id, transient).await?;
+    println!("{outcome}");
+    Ok(())
 }

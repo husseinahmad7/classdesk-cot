@@ -86,3 +86,35 @@ character. The safeguard is not a guarantee across spreadsheet applications
 or resaves: import text columns as text and do not enable formula evaluation
 for untrusted files. The 10,000-row cap refuses the entire export rather
 than returning partial data. There are no filters or per-tenant exports.
+
+## Optional approval receipt worker (local proof)
+
+Build the standalone preview with `--features approval-receipts`. In a new
+private preview directory, start that binary with the normal synthetic
+accounts. Submit and approve one application; the approval and its queued
+receipt commit together in the same SQLite transaction. Read the application
+ID from the reviewer's CSV. From the **same** private directory, with the
+same feature-enabled binary, try:
+
+```sh
+# Set APP_ID to the numeric application_id from the CSV.
+"$BIN" receipts-once "$APP_ID" --simulate-transient
+"$BIN" receipts-once "$APP_ID"
+"$BIN" receipts-once "$APP_ID"
+```
+
+Here `BIN` is the absolute path to `classdesk-enrolment`. The first command
+records a failed attempt and leaves the job pending; the second records a
+local receipt; the third reports no pending receipt. The worker does not use
+login passwords or start a server. It only opens an existing standalone
+preview database. It is a separate process, so the pending job remains after
+worker and app restart. One unique row per application and an atomic pending
+check prevent another local receipt on replay. Old approvals are not queued
+retroactively.
+
+From the repository root run `sh apps/enrolment/tests/run-receipts.sh` to
+verify the role boundary, persisted retry, and concurrent duplicate delivery.
+This is an app-owned opt-in extension using Cot's normal migration and
+database APIs, not a built-in Cot scheduler, an automatic retry daemon, a
+provider idempotency guarantee, or a notification system. Only synthetic
+data and a disposable SQLite file are supported; no external work is sent.
