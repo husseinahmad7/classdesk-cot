@@ -41,7 +41,7 @@ impl Migration for AddReceiptJobs {
         .build()];
 }
 
-pub(super) fn table() -> &'static str {
+pub(super) fn table() -> Identifier {
     <ReceiptJob as Model>::TABLE_NAME
 }
 
