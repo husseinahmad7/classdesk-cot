@@ -19,7 +19,8 @@ The proof creates a disposable SQLite database, uses generated passwords,
 drives the actual mounted HTML forms in independent cookie sessions,
 and restarts without the bootstrap values. It covers validation,
 cross-session form tokens, escaped bilingual input, role-scoped reads,
-concurrent approval attempts, and stored reviewer attribution.
+concurrent approval attempts, stored reviewer attribution, and the reviewer
+CSV download, including Arabic, embedded quotes, and the row cap.
 It removes the disposable files afterward; no outside service is needed.
 
 ## Try the standalone app
@@ -61,5 +62,27 @@ without altering the initial migration. The decision and attribution are
 stored atomically, and repeat submissions do not replace the first reviewer.
 Learners see their own status, not reviewer identities. Attribution records
 the username at approval time; it is not a tamper-evident audit trail.
-There is no rejection, reversal, export, multi-tenancy, or recovery proof.
+There is no rejection, reversal, multi-tenancy, or recovery proof.
 Do not treat this preview as a production application.
+
+
+## Reviewer CSV
+
+The reviewer queue has a **Download applications (CSV)** button. Its
+signed-in, CSRF-protected POST returns exactly the records for this single
+Course Enrolment desk, pending and approved, in ascending application ID
+order. Learners and signed-out visitors cannot download it. Exports include
+application ID, applicant username, course, note, status and the recorded
+reviewer, but no passwords, sessions or records from other apps. The file
+includes personal data if the preview is populated with real details; keep
+it private and do not use real data in the loopback preview.
+
+The file is UTF-8 with BOM, comma-delimited with CRLF row endings. Text
+fields are quoted and embedded quotes doubled. Formula-like prefixes
+(ASCII/full-width = + - @ after whitespace/common invisible marks, or an
+initial tab/CR/LF) get a leading ASCII apostrophe in the **export only**.
+This means such CSV values deliberately differ from the database by one
+character. The safeguard is not a guarantee across spreadsheet applications
+or resaves: import text columns as text and do not enable formula evaluation
+for untrusted files. The 10,000-row cap refuses the entire export rather
+than returning partial data. There are no filters or per-tenant exports.

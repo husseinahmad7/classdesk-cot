@@ -11,7 +11,7 @@ use cot::db::{
         Field, Migration, MigrationDependency, Operation, SyncDynMigration, wrap_migrations,
     },
     model,
-    query::Expr,
+    query::{Expr, ExprSort},
 };
 use cot::form::{Form, FormResult};
 use cot::html::Html;
@@ -132,6 +132,7 @@ impl App for Enrolment {
         Router::with_urls([
             Route::with_handler_and_name("/", get(index).post(apply), "index"),
             Route::with_handler_and_name("/approve/", post(approve), "approve"),
+            Route::with_handler_and_name("/export/", post(export), "export"),
             Route::with_handler_and_name("/login/", get(login_page).post(login), "login"),
         ])
     }
@@ -267,6 +268,7 @@ struct Applications {
     identity: String,
     reviewer: bool,
     approve_action: String,
+    export_action: String,
     applications: Vec<ApplicationRow>,
 }
 
@@ -321,6 +323,7 @@ async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::R
     let page = Applications {
         action: reverse!(urls, "index")?,
         approve_action: reverse!(urls, "approve")?,
+        export_action: reverse!(urls, "export")?,
         csrf: token(&session).await?,
         identity,
         reviewer,
@@ -432,4 +435,138 @@ async fn approve(
         );
     }
     no_store(Redirect::new(reverse!(urls, "index")?))
+}
+
+const EXPORT_MAX: usize = 10_000;
+
+#[derive(Form)]
+struct ExportForm {
+    csrf: String,
+}
+
+async fn export(
+    auth: Auth,
+    db: Database,
+    session: Session,
+    mut req: Request,
+) -> cot::Result<Response> {
+    let Some(reviewer) = identity(&auth, &db).await? else {
+        return error(StatusCode::UNAUTHORIZED, "Sign in before exporting.");
+    };
+    if !reviewer.reviewer {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Only reviewers may export applications.",
+        );
+    }
+    let FormResult::Ok(form) = ExportForm::from_request(&mut req).await? else {
+        return error(StatusCode::BAD_REQUEST, "Invalid export form.");
+    };
+    if !valid_token(&session, &form.csrf).await? {
+        return error(StatusCode::FORBIDDEN, "Invalid form token.");
+    }
+
+    // This example has one review desk. Use the same app-local model that
+    // drives that desk; never query other Cot app tables or the auth table.
+    let applications = Application::objects()
+        .order_by([<Application as Model>::Fields::id.asc()])
+        .limit((EXPORT_MAX + 1) as u64)
+        .all(&db)
+        .await?;
+    if applications.len() > EXPORT_MAX {
+        return error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Export exceeds 10,000 applications.",
+        );
+    }
+
+    // UTF-8 BOM is intentional for Arabic detection in spreadsheet importers.
+    let mut csv =
+        String::from("\u{feff}application_id,applicant,course,note,status,approved_by\r\n");
+    for row in applications {
+        let Auto::Fixed(id) = row.id else {
+            return Err(std::io::Error::other("Persisted application ID is missing.").into());
+        };
+        let status = if row.approved_by.is_some() {
+            "Approved"
+        } else {
+            "Pending"
+        };
+        csv.push_str(&id.to_string());
+        for cell in [
+            &row.applicant,
+            &row.course,
+            &row.note,
+            status,
+            row.approved_by.as_deref().unwrap_or(""),
+        ] {
+            csv.push(',');
+            append_csv_text(&mut csv, cell);
+        }
+        csv.push_str("\r\n");
+    }
+    no_store(
+        csv.with_content_type("text/csv; charset=utf-8")
+            .with_header(
+                "content-disposition",
+                "attachment; filename=\"course-enrolment.csv\"",
+            )
+            .with_header("x-content-type-options", "nosniff"),
+    )
+}
+
+fn append_csv_text(csv: &mut String, cell: &str) {
+    // A leading ASCII apostrophe marks suspicious values as text. Look past
+    // Unicode whitespace, controls and common invisible format marks so a
+    // spreadsheet trimming those characters does not expose a formula marker.
+    let leading = cell.trim_start_matches(|c: char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c,
+                '\u{00ad}' | '\u{061c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' |
+                '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
+            )
+    });
+    csv.push('"');
+    if matches!(cell.chars().next(), Some('\t' | '\r' | '\n'))
+        || matches!(
+            leading.chars().next(),
+            Some('=' | '+' | '-' | '@' | '＝' | '＋' | '－' | '＠')
+        )
+    {
+        csv.push('\'');
+    }
+    for c in cell.chars() {
+        if c == '"' {
+            csv.push('"');
+        }
+        csv.push(c);
+    }
+    csv.push('"');
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::append_csv_text;
+
+    #[test]
+    fn quotes_ordinary_text_and_marks_formula_like_cells() {
+        for (input, expected) in [
+            (
+                "العربية, \"abc\"\nالتالي",
+                "\"العربية, \"\"abc\"\"\nالتالي\"",
+            ),
+            ("\u{200f} ＝1", "\"'\u{200f} ＝1\""),
+            ("\rplain", "\"'\rplain\""),
+            ("\t plain", "\"'\t plain\""),
+            ("  -1", "\"'  -1\""),
+            ("@example", "\"'@example\""),
+            ("إشارة +", "\"إشارة +\""),
+            ("", "\"\""),
+        ] {
+            let mut cell = String::new();
+            append_csv_text(&mut cell, input);
+            assert_eq!(cell, expected);
+        }
+    }
 }

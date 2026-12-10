@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Course enrolment</title></head>
 <body><main><h1>Course enrolment</h1><p>Signed in as {{ identity }}.</p>
-{% if reviewer %}<h2>Review queue</h2>{% else %}<h2>Apply for a course</h2>
+{% if reviewer %}<h2>Review queue</h2>
+<form action="{{ export_action }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<button>Download applications (CSV)</button></form>{% else %}<h2>Apply for a course</h2>
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <p><label>Course <select name="course" required><option value="">Choose a course</option><option value="rtl">Arabic typography</option><option value="web">Web fundamentals</option></select></label></p>
 <p><label>Why do you want to enrol? <input name="note" dir="auto" maxlength="240" required></label></p>
