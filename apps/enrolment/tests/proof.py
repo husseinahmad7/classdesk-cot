@@ -1,5 +1,7 @@
 """Exercise the actual loopback app from an empty SQLite database."""
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from html import unescape
 import os
 import re
@@ -17,6 +19,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 BASE = "/enrol/"
+APPROVE = BASE + "approve/"
 USERS = {
     "learner-a": "ENROLMENT_LEARNER_A_PASSWORD",
     "learner-b": "ENROLMENT_LEARNER_B_PASSWORD",
@@ -39,7 +42,7 @@ class Client:
         except HTTPError as error:
             res = error
         with res:
-            assert res.status == status, (path, status, res.status)
+            assert res.status in ((status,) if isinstance(status, int) else status), (path, status, res.status)
             assert res.headers["cache-control"] == "private, no-store"
             return res.read().decode(), urlsplit(res.url).path
 
@@ -113,18 +116,49 @@ def main(binary):
             assert "Review queue" in queue and OTHER in queue and "طالب" in queue
             denial, _ = reviewer.request(BASE, {**request, "csrf": a.csrf(BASE)}, status=403)
             assert "Reviewers do not apply." in denial
+            assert "Pending" in page and "Approve application" not in page
+            assert "Pending" in queue
+            ids = re.findall(r'name="application_id" value="([0-9]+)"', queue)
+            assert len(ids) == 2
+            row = next(item for item in queue.split("<li>")[1:] if "طالب ·" in item)
+            app_id = re.search(r'name="application_id" value="([0-9]+)"', row)[1]
+            guest.request(APPROVE, {"application_id": app_id}, status=401)
+            a.request(APPROVE, {"application_id": app_id, "csrf": a.csrf(BASE)}, status=403)
+            reviewer.request(APPROVE, {"application_id": app_id, "csrf": a.csrf(BASE)}, status=403)
+            reviewer.request(APPROVE, {"application_id": "no", "csrf": reviewer.csrf(BASE)}, status=400)
+            reviewer.request(APPROVE, {"application_id": "999999", "csrf": reviewer.csrf(BASE)}, status=409)
+            second = Client(host).sign_in("reviewer")
+            barrier = Barrier(2, timeout=10)
+
+            def attempt(client):
+                form = {"application_id": app_id, "csrf": client.csrf(BASE), "approved_by": "forged"}
+                barrier.wait()
+                return client.request(APPROVE, form, status=(200, 409))[1]
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                assert sorted(pool.map(attempt, (reviewer, second))) == [BASE, APPROVE]
+            reviewer.request(APPROVE, {"application_id": app_id, "csrf": reviewer.csrf(BASE)}, status=409)
+            own = a.request(BASE)[0]
+            assert "Approved" in own and "Approved by" not in own and OTHER not in own
+            assert "Pending" in b.request(BASE)[0] and "Approved" not in b.request(BASE)[0]
+            assert "Approved by <bdi>reviewer</bdi>" in reviewer.request(BASE)[0]
+            assert "forged" not in reviewer.request(BASE)[0]
         with serve(binary, directory, False) as host:
             a = Client(host).sign_in("learner-a")
-            assert "طالب" in a.request(BASE)[0] and OTHER not in a.request(BASE)[0]
+            own = a.request(BASE)[0]
+            assert "طالب" in own and OTHER not in own and "Approved" in own
+            reviewer = Client(host).sign_in("reviewer")
+            assert "Approved by <bdi>reviewer</bdi>" in reviewer.request(BASE)[0]
         with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
             assert conn.execute(
-                "SELECT applicant,note FROM classdesk_enrolment__course_enrolment_application ORDER BY id"
-            ).fetchall() == [("learner-a", MARKER), ("learner-b", OTHER)]
+                "SELECT applicant,note,approved_by FROM classdesk_enrolment__course_enrolment_application ORDER BY id"
+            ).fetchall() == [("learner-a", MARKER, "reviewer"), ("learner-b", OTHER, None)]
             assert conn.execute(
-                "SELECT name FROM cot__migrations WHERE app='course_enrolment'"
-            ).fetchall() == [("m_0001_initial",)]
+                "SELECT name FROM cot__migrations WHERE app='course_enrolment' ORDER BY name"
+            ).fetchall() == [("m_0001_initial",), ("m_0002_approval",)]
     print("PASS clean install, sign-in, CSRF and validation")
     print("PASS bilingual submission, escaping and applicant versus reviewer scope")
+    print("PASS reviewer-only approvals, CSRF, concurrent and duplicate decision handling")
     print("PASS persistent rows after restart without bootstrap credentials")
 
 

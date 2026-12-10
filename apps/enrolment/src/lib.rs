@@ -7,7 +7,9 @@ use cot::auth::{
 use cot::common_types::Password;
 use cot::db::{
     Auto, Database, DatabaseField, Identifier, Model,
-    migrations::{Field, Migration, Operation, SyncDynMigration, wrap_migrations},
+    migrations::{
+        Field, Migration, MigrationDependency, Operation, SyncDynMigration, wrap_migrations,
+    },
     model,
     query::Expr,
 };
@@ -15,7 +17,10 @@ use cot::form::{Form, FormResult};
 use cot::html::Html;
 use cot::request::Request;
 use cot::response::{IntoResponse, Redirect, Response};
-use cot::router::{Route, Router, Urls, method::get};
+use cot::router::{
+    Route, Router, Urls,
+    method::{get, post},
+};
 use cot::session::Session;
 use cot::{App, ProjectContext, StatusCode, Template, reverse};
 
@@ -34,6 +39,7 @@ struct Application {
     applicant: String,
     course: String,
     note: String,
+    approved_by: Option<String>,
 }
 
 #[derive(Debug)]
@@ -75,6 +81,27 @@ impl Migration for Initial {
     ];
 }
 
+// Preserve the original migration and all existing applications.
+struct AddApproval;
+impl Migration for AddApproval {
+    const APP_NAME: &'static str = Initial::APP_NAME;
+    const MIGRATION_NAME: &'static str = "m_0002_approval";
+    const DEPENDENCIES: &'static [MigrationDependency] = &[MigrationDependency::migration(
+        Initial::APP_NAME,
+        Initial::MIGRATION_NAME,
+    )];
+    const OPERATIONS: &'static [Operation] = &[Operation::add_field()
+        .table_name(<Application as Model>::TABLE_NAME)
+        .field(
+            Field::new(
+                Identifier::new("approved_by"),
+                <Option<String> as DatabaseField>::TYPE,
+            )
+            .null(),
+        )
+        .build()];
+}
+
 pub struct Enrolment {
     seed_preview_accounts: bool,
 }
@@ -104,12 +131,13 @@ impl App for Enrolment {
     fn router(&self) -> Router {
         Router::with_urls([
             Route::with_handler_and_name("/", get(index).post(apply), "index"),
+            Route::with_handler_and_name("/approve/", post(approve), "approve"),
             Route::with_handler_and_name("/login/", get(login_page).post(login), "login"),
         ])
     }
 
     fn migrations(&self) -> Vec<Box<SyncDynMigration>> {
-        wrap_migrations(&[&Initial])
+        wrap_migrations(&[&Initial, &AddApproval])
     }
 
     async fn init(&self, ctx: &mut ProjectContext) -> cot::Result<()> {
@@ -238,7 +266,18 @@ struct Applications {
     action: String,
     identity: String,
     reviewer: bool,
-    applications: Vec<Application>,
+    approve_action: String,
+    applications: Vec<ApplicationRow>,
+}
+
+struct ApplicationRow {
+    id: i64,
+    applicant: String,
+    course: String,
+    note: String,
+    approved: bool,
+    can_approve: bool,
+    reviewer_name: String,
 }
 
 async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::Result<Response> {
@@ -254,9 +293,34 @@ async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::R
             Expr::value(identity.clone()),
         ));
     }
-    let applications = rows.all(&db).await?;
+    let applications = rows
+        .all(&db)
+        .await?
+        .into_iter()
+        .map(|row| {
+            let Auto::Fixed(id) = row.id else {
+                return Err(std::io::Error::other(
+                    "Persisted application ID is missing.",
+                ));
+            };
+            Ok(ApplicationRow {
+                id,
+                can_approve: reviewer && row.approved_by.is_none() && row.applicant != identity,
+                applicant: row.applicant,
+                course: row.course,
+                note: row.note,
+                approved: row.approved_by.is_some(),
+                reviewer_name: if reviewer {
+                    row.approved_by.unwrap_or_default()
+                } else {
+                    String::new()
+                },
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let page = Applications {
         action: reverse!(urls, "index")?,
+        approve_action: reverse!(urls, "approve")?,
         csrf: token(&session).await?,
         identity,
         reviewer,
@@ -305,7 +369,67 @@ async fn apply(
         applicant: applicant.username,
         course: course.into(),
         note: note.into(),
+        approved_by: None,
     })
     .await?;
+    no_store(Redirect::new(reverse!(urls, "index")?))
+}
+
+#[derive(Form)]
+struct ApprovalForm {
+    csrf: String,
+    application_id: i64,
+}
+
+async fn approve(
+    auth: Auth,
+    db: Database,
+    session: Session,
+    urls: Urls,
+    mut req: Request,
+) -> cot::Result<Response> {
+    let Some(reviewer) = identity(&auth, &db).await? else {
+        return error(StatusCode::UNAUTHORIZED, "Sign in before reviewing.");
+    };
+    if !reviewer.reviewer {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Only reviewers may approve applications.",
+        );
+    }
+    let FormResult::Ok(form) = ApprovalForm::from_request(&mut req).await? else {
+        return error(StatusCode::BAD_REQUEST, "Invalid approval form.");
+    };
+    if !valid_token(&session, &form.csrf).await? {
+        return error(StatusCode::FORBIDDEN, "Invalid form token.");
+    }
+    if form.application_id <= 0 {
+        return error(StatusCode::BAD_REQUEST, "Invalid application ID.");
+    }
+
+    // State and reviewer attribution are written together. Competing requests
+    // cannot overwrite the reviewer who performed the first transition.
+    let update = format!(
+        "UPDATE {} SET approved_by = ? WHERE id = ? AND approved_by IS NULL          AND applicant <> ? AND EXISTS (SELECT 1 FROM {} WHERE username = ? AND reviewer = TRUE)",
+        <Application as Model>::TABLE_NAME,
+        <Member as Model>::TABLE_NAME,
+    );
+    let result = db
+        .raw_with(
+            &update,
+            &[
+                &reviewer.username,
+                &form.application_id,
+                &reviewer.username,
+                &reviewer.username,
+            ],
+        )
+        .await?;
+    if result.rows_affected().0 == 0 {
+        return error(
+            StatusCode::CONFLICT,
+            "This application is not available to approve.",
+        );
+    }
     no_store(Redirect::new(reverse!(urls, "index")?))
 }

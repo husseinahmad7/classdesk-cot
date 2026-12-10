@@ -3,7 +3,8 @@
 A separate, code-first Cot 0.8.0 example. It has no dependency on the
 ClassDesk core crate or either existing app. A learner applies to a
 fictional course and sees only their own applications. A separate
-reviewer account can see the queue, but cannot submit as a learner.
+reviewer account can see the queue and approve a pending application,
+but cannot submit as a learner.
 
 ## Run the proof
 
@@ -17,7 +18,8 @@ apps/enrolment/tests/run.sh
 The proof creates a disposable SQLite database, uses generated passwords,
 drives the actual mounted HTML forms in independent cookie sessions,
 and restarts without the bootstrap values. It covers validation,
-cross-session form tokens, escaped bilingual input and role-scoped reads.
+cross-session form tokens, escaped bilingual input, role-scoped reads,
+concurrent approval attempts, and stored reviewer attribution.
 It removes the disposable files afterward; no outside service is needed.
 
 ## Try the standalone app
@@ -53,7 +55,11 @@ identities and a proper HTTPS host before use.
 
 ## Boundary
 
-This is an independently authored registration and submission/review read
-flow. It does not yet include approval transitions, export, multi-tenant
-hosting, or an upgrade/recovery proof for this specific app. Do not treat
-this preview as a production application.
+This standalone SQLite preview adds one irreversible-in-the-UI decision:
+pending → approved. The second migration adds a nullable reviewer username
+without altering the initial migration. The decision and attribution are
+stored atomically, and repeat submissions do not replace the first reviewer.
+Learners see their own status, not reviewer identities. Attribution records
+the username at approval time; it is not a tamper-evident audit trail.
+There is no rejection, reversal, export, multi-tenancy, or recovery proof.
+Do not treat this preview as a production application.
