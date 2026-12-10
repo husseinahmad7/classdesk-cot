@@ -66,3 +66,30 @@ checks sibling schema, rows, role boundaries and post-upgrade writes, plus
 former approval attribution and the new preference after restart. The pinned
 Cot 0.8.0 binaries are for loopback proof only. This does not establish online
 migration, rollback, production security or tenant isolation.
+
+### Recover the combined preview into a separate directory
+
+From a clean checkout with Rust 1.94.0, Python 3.12, `age` and
+`age-keygen` installed, run `apps/composite/tests/run-enrolment-recovery.sh`.
+It generates temporary synthetic accounts and a receiver identity, seals
+the running SQLite database with SQLite's online backup API and the existing
+age wrapper, and restores into a different, empty private directory.
+The standalone Help Desk snapshot CLI is unchanged: its configured mode
+rejects demo accounts. This rehearsal instead uses the opt-in
+`scripts/synthetic_snapshot.py` transport adapter, which accepts the
+expected combined preview schema and synthetic fixture accounts only.
+It is not a supported backup command for real installations. Only the
+ciphertext is copied in the proof, not a live SQLite database. The expected
+digest is handed to the receiver by the test runner separately; a real
+operator should keep that authenticated outside the backup channel and
+protect the age private identity separately from the ciphertext.
+
+The restored operator can sign in with the recovered accounts without
+passing any bootstrap passwords to the process. The proof checks complete
+before/after state, earlier approval attribution and preference, unchanged
+sibling rows and permissions, absent later source writes, no overwrite, and
+new writes surviving another restart. It is **same-host** and uses two
+private runtime directories with the same binaries from one clean
+checkout. It is not proof of off-host availability, secret distribution,
+an individual app rollback, or zero downtime. Treat a restored file as a
+new installation candidate for all three apps, not a patch to the source.
