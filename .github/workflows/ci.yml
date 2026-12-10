@@ -36,3 +36,5 @@ jobs:
         run: tests/verify-release.sh --browser
       - name: Check independent Course Enrolment starter
         run: apps/enrolment/tests/run.sh
+      - name: Check Course Enrolment upgrade alongside School and Help Desk
+        run: apps/composite/tests/run-enrolment.sh

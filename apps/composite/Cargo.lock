@@ -409,8 +409,19 @@ name = "classdesk-composite"
 version = "0.1.0"
 dependencies = [
  "classdesk",
+ "classdesk-enrolment",
  "classdesk-helpdesk",
  "cot",
+ "tokio",
+]
+
+[[package]]
+name = "classdesk-enrolment"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "cot",
+ "rand 0.9.5",
  "tokio",
 ]
 

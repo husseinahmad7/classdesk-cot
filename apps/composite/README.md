@@ -47,3 +47,22 @@ This is a local integration proof, not a production configuration,
 multi-tenant isolation scheme, zero-downtime upgrade, or app-specific
 backup/rollback procedure. A snapshot of the shared SQLite database
 includes **both** apps and restoring it can rewind writes in both.
+
+### Upgrade only Course Enrolment
+
+Run `apps/composite/tests/run-enrolment.sh` to build two local binaries rather
+than altering an existing installation. Both register the same School and
+Help Desk, with the same Help Desk category migration. Both register Course
+Enrolment through `AppBuilder::register_with_views` using the same SQLite
+database and account store. Only the second binary adds Enrolment's nullable
+attendance preference field. Existing applications show **Not specified**
+without guessing or losing their prior approval. New applications can
+choose online or in person. The existing reviewer CSV columns do not change.
+
+The test creates data with real signed-in forms, upgrades that same database
+through normal startup, directly installs the new version on a separate
+database, and then compares the logical schemas and migration records. It
+checks sibling schema, rows, role boundaries and post-upgrade writes, plus
+former approval attribution and the new preference after restart. The pinned
+Cot 0.8.0 binaries are for loopback proof only. This does not establish online
+migration, rollback, production security or tenant isolation.

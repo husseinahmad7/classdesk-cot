@@ -68,6 +68,8 @@ impl Project for Composite {
         apps.register_with_views(AdminApp::new(), ADMIN);
         apps.register_with_views(ClassDesk, "/school/");
         apps.register_with_views(HelpDesk, "/helpdesk/");
+        #[cfg(feature = "enrolment")]
+        apps.register_with_views(classdesk_enrolment::Enrolment::preview(), "/enrol/");
     }
 
     fn middlewares(&self, handler: RootHandlerBuilder, ctx: &MiddlewareContext) -> RootHandler {

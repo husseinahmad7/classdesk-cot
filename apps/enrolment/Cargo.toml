@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.94"
 publish = false
 
+[features]
+attendance-format = []
+
 [dependencies]
 async-trait = "0.1"
 cot = { version = "=0.8.0", default-features = false, features = ["sqlite"] }

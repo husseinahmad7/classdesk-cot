@@ -7,8 +7,10 @@
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <p><label>Course <select name="course" required><option value="">Choose a course</option><option value="rtl">Arabic typography</option><option value="web">Web fundamentals</option></select></label></p>
 <p><label>Why do you want to enrol? <input name="note" dir="auto" maxlength="240" required></label></p>
+{% if attendance_enabled %}<p><label>Attendance preference <select name="attendance_format"><option value="">Not specified</option><option value="online">Online</option><option value="in_person">In person</option></select></label></p>{% endif %}
 <button>Submit application</button></form><h2>Your applications</h2>{% endif %}
 <ul>{% for row in applications %}<li><bdi>{{ row.course }}</bdi> · <bdi>{{ row.applicant }}</bdi> · <bdi>{{ row.note }}</bdi> · <strong>{% if row.approved %}Approved{% else %}Pending{% endif %}</strong>
+{% if attendance_enabled %}<span>Attendance: <bdi>{{ row.attendance_label }}</bdi></span>{% endif %}
 {% if reviewer && row.approved %}<span>Approved by <bdi>{{ row.reviewer_name }}</bdi></span>{% endif %}
 {% if row.can_approve %}<form action="{{ approve_action }}" method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">

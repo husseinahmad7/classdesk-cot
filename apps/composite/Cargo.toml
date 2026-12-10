@@ -8,9 +8,12 @@ publish = false
 [features]
 default = ["category"]
 category = ["classdesk-helpdesk/category"]
+enrolment = ["dep:classdesk-enrolment"]
+enrolment-format = ["enrolment", "classdesk-enrolment/attendance-format"]
 
 [dependencies]
 classdesk = { path = "../.." }
+classdesk-enrolment = { path = "../enrolment", optional = true }
 classdesk-helpdesk = { path = "../helpdesk", default-features = false }
 cot = { version = "=0.8.0", default-features = false, features = ["sqlite", "json"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

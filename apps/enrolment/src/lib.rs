@@ -31,6 +31,7 @@ const PREVIEW_USERS: [(&str, &str); 3] = [
 ];
 const FORM_KEY: &str = "classdesk_enrolment_csrf";
 
+#[cfg(not(feature = "attendance-format"))]
 #[derive(Debug)]
 #[model(table_name = "course_enrolment_application")]
 struct Application {
@@ -40,6 +41,19 @@ struct Application {
     course: String,
     note: String,
     approved_by: Option<String>,
+}
+
+#[cfg(feature = "attendance-format")]
+#[derive(Debug)]
+#[model(table_name = "course_enrolment_application")]
+struct Application {
+    #[model(primary_key)]
+    id: Auto<i64>,
+    applicant: String,
+    course: String,
+    note: String,
+    approved_by: Option<String>,
+    attendance_format: Option<String>,
 }
 
 #[derive(Debug)]
@@ -102,6 +116,29 @@ impl Migration for AddApproval {
         .build()];
 }
 
+#[cfg(feature = "attendance-format")]
+struct AddAttendanceFormat;
+
+#[cfg(feature = "attendance-format")]
+impl Migration for AddAttendanceFormat {
+    const APP_NAME: &'static str = Initial::APP_NAME;
+    const MIGRATION_NAME: &'static str = "m_0003_attendance_format";
+    const DEPENDENCIES: &'static [MigrationDependency] = &[MigrationDependency::migration(
+        AddApproval::APP_NAME,
+        AddApproval::MIGRATION_NAME,
+    )];
+    const OPERATIONS: &'static [Operation] = &[Operation::add_field()
+        .table_name(<Application as Model>::TABLE_NAME)
+        .field(
+            Field::new(
+                Identifier::new("attendance_format"),
+                <String as DatabaseField>::TYPE,
+            )
+            .null(),
+        )
+        .build()];
+}
+
 pub struct Enrolment {
     seed_preview_accounts: bool,
 }
@@ -138,7 +175,12 @@ impl App for Enrolment {
     }
 
     fn migrations(&self) -> Vec<Box<SyncDynMigration>> {
-        wrap_migrations(&[&Initial, &AddApproval])
+        wrap_migrations(&[
+            &Initial,
+            &AddApproval,
+            #[cfg(feature = "attendance-format")]
+            &AddAttendanceFormat,
+        ])
     }
 
     async fn init(&self, ctx: &mut ProjectContext) -> cot::Result<()> {
@@ -269,6 +311,7 @@ struct Applications {
     reviewer: bool,
     approve_action: String,
     export_action: String,
+    attendance_enabled: bool,
     applications: Vec<ApplicationRow>,
 }
 
@@ -280,6 +323,7 @@ struct ApplicationRow {
     approved: bool,
     can_approve: bool,
     reviewer_name: String,
+    attendance_label: &'static str,
 }
 
 async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::Result<Response> {
@@ -308,6 +352,16 @@ async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::R
             Ok(ApplicationRow {
                 id,
                 can_approve: reviewer && row.approved_by.is_none() && row.applicant != identity,
+                attendance_label: {
+                    #[cfg(feature = "attendance-format")]
+                    {
+                        attendance_label(row.attendance_format.as_deref())
+                    }
+                    #[cfg(not(feature = "attendance-format"))]
+                    {
+                        ""
+                    }
+                },
                 applicant: row.applicant,
                 course: row.course,
                 note: row.note,
@@ -324,6 +378,7 @@ async fn index(auth: Auth, db: Database, session: Session, urls: Urls) -> cot::R
         action: reverse!(urls, "index")?,
         approve_action: reverse!(urls, "approve")?,
         export_action: reverse!(urls, "export")?,
+        attendance_enabled: cfg!(feature = "attendance-format"),
         csrf: token(&session).await?,
         identity,
         reviewer,
@@ -337,6 +392,7 @@ struct EnrolmentForm {
     csrf: String,
     course: String,
     note: String,
+    attendance_format: Option<String>,
 }
 
 async fn apply(
@@ -367,15 +423,39 @@ async fn apply(
     if note.is_empty() || note.chars().count() > 240 {
         return error(StatusCode::BAD_REQUEST, "Enter a note of 1–240 characters.");
     }
+    let attendance_format = match form.attendance_format.as_deref() {
+        None | Some("") => None,
+        Some("online") if cfg!(feature = "attendance-format") => Some("online".to_owned()),
+        Some("in_person") if cfg!(feature = "attendance-format") => Some("in_person".to_owned()),
+        _ => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "Choose a listed attendance format.",
+            );
+        }
+    };
+    #[cfg(not(feature = "attendance-format"))]
+    let _ = attendance_format;
     db.insert(&mut Application {
         id: Auto::Auto,
         applicant: applicant.username,
         course: course.into(),
         note: note.into(),
         approved_by: None,
+        #[cfg(feature = "attendance-format")]
+        attendance_format,
     })
     .await?;
     no_store(Redirect::new(reverse!(urls, "index")?))
+}
+
+#[cfg(feature = "attendance-format")]
+fn attendance_label(value: Option<&str>) -> &'static str {
+    match value {
+        Some("online") => "Online / عن بُعد",
+        Some("in_person") => "In person / حضوري",
+        _ => "Not specified / غير محدد",
+    }
 }
 
 #[derive(Form)]
