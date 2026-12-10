@@ -13,6 +13,9 @@ independently. The School admin does not register the shared user model
 for editing. Use separate browser profiles if you want to test different
 accounts simultaneously; signing in changes the session for this installation.
 
+For a clean first visit to all three apps, see the
+[combined preview quickstart](../../docs/combined-quickstart.md).
+
 ## Exercise both versions
 
 From the repository root, with Rust 1.94.0 and Python available:

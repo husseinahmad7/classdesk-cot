@@ -46,3 +46,5 @@ jobs:
           fi
       - name: Check combined encrypted Course Enrolment recovery
         run: apps/composite/tests/run-enrolment-recovery.sh
+      - name: Try the documented combined-preview launcher
+        run: python3 apps/composite/tests/quickstart.py

@@ -9,6 +9,11 @@ and provides a Django-style admin for two independent school models.
 [Frappe-style sister project](https://husseinahmad7.github.io/classdesk-loom/) ·
 [Schema contract](COMPATIBILITY.md) · [Verification](VERIFIED.md)
 
+## Try the three-app preview
+
+[Local quickstart: School, Help Desk and Course Enrolment](docs/combined-quickstart.md).
+Start with an empty demo database and follow one applicant-to-reviewer workflow.
+
 ## Run the schema compiler
 
 Requires Rust 1.94.0+ and SQLite 3.37+ to apply the emitted SQL.
