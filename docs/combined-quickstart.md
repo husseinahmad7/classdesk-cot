@@ -11,7 +11,7 @@ The first build downloads the locked Rust dependencies. No database server,
 API token, default credentials or paid service is needed.
 
 ```sh
-git clone --branch preview-composite-quickstart https://github.com/husseinahmad7/classdesk-cot.git
+git clone --branch preview-cot-reproducible-receipts https://github.com/husseinahmad7/classdesk-cot.git
 cd classdesk-cot
 rustup toolchain install 1.94.0 --profile minimal
 bash apps/composite/scripts/quickstart.sh start
@@ -64,3 +64,17 @@ separate directory on the **same machine**, covering all three apps as one
 database. It is not an operator backup command for real data, off-host
 recovery, or selective rollback of one app. It is unnecessary for trying the
 demo itself.
+
+## Try the optional approval worker separately
+
+The three-app launcher above does not run a receipt worker. The standalone
+Course Enrolment app has an opt-in local receipt queue. See its
+[operator steps](../apps/enrolment/README.md#optional-approval-receipt-worker-local-proof)
+to approve a synthetic enrolment, defer the receipt on purpose, then retry.
+It creates a local receipt, not an email or notification.
+
+To run the same isolated check as CI, from this repository's root:
+
+```sh
+sh apps/enrolment/tests/run-receipts.sh
+```

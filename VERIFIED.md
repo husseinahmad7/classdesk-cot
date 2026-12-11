@@ -52,3 +52,13 @@ the same synchronous and foreign-key settings.
 
 No live deployment, off-machine copy, retention policy, or crash/power-loss
 experiment was performed.
+
+## Optional Course Enrolment approval receipts
+
+[Hosted check 48669030871](https://github.com/husseinahmad7/classdesk-cot/actions/runs/48669030871)
+passed on source revision `bbdf851374b46f871059ad029881a51ebd8475f4`.
+It exercises approval and enqueue in one SQLite transaction, a forced
+temporary deferral, retry after a separate worker process starts, and
+overlapping receipt attempts with only one local receipt. The app needs the
+opt-in `approval-receipts` Cargo feature. This is one application-specific
+local worker, not a general task scheduler or an external delivery guarantee.
