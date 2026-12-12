@@ -72,5 +72,95 @@ def verify(binary):
     print("PASS optional receipts: post-approval job, persisted deferral, restart, one local effect across duplicate delivery")
 
 
+
+def recover_and_resume(binary):
+    """Use a live SQLite backup, then resume only the restored standalone worker."""
+    def state(directory):
+        return (
+            read(directory, f"SELECT id, note, approved_by FROM {APP_TABLE} ORDER BY id"),
+            read(directory, f"SELECT application_id, attempts, receipt FROM {JOB_TABLE} ORDER BY 1"),
+        )
+
+    def clone_db(source, target):
+        assert not target.exists()
+        with contextlib.closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src:
+            with contextlib.closing(sqlite3.connect(target)) as dst:
+                src.backup(dst)
+                assert dst.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                assert dst.execute("PRAGMA foreign_key_check").fetchall() == []
+
+    def submit(learner, reviewer, note):
+        learner.request(BASE, {"course": "rtl", "note": note, "csrf": learner.csrf(BASE)})
+        return next(row[0] for row in reviewer.export()[1:] if row[3] == note)
+
+    def approve(reviewer, app_id):
+        reviewer.request(APPROVE, {"application_id": app_id, "csrf": reviewer.csrf(BASE)})
+
+    def deliveries(job_rows):
+        return {app_id: int(receipt == "approval-recorded") for app_id, _, receipt in job_rows}
+
+    done = "Local approval receipt recorded"
+    idle = "No pending receipt for this application"
+    a_note = "A · إيصال مكتمل"
+    b_note = "B · إيصال مؤجل"
+    c_note = "C · طلب قيد الانتظار"
+    d_note = "D · طلب بعد النسخة"
+
+    with tempfile.TemporaryDirectory(prefix="cot-receipts-restore-") as work:
+        source, target = Path(work, "source"), Path(work, "restored")
+        source.mkdir(mode=0o700)
+        target.mkdir(mode=0o700)
+        snapshot = Path(work, "snapshot.sqlite3")
+        with serve(binary, source, True) as host:
+            learner = Client(host).sign_in("learner-a")
+            reviewer = Client(host).sign_in("reviewer")
+            a, b, c = [submit(learner, reviewer, note) for note in (a_note, b_note, c_note)]
+            approve(reviewer, a)
+            approve(reviewer, b)
+            assert worker(binary, source, a) == done
+            assert worker(binary, source, b, "--simulate-transient") == (
+                "Transient failure simulated; receipt remains pending"
+            )
+            before = (
+                [(int(a), a_note, "reviewer"), (int(b), b_note, "reviewer"), (int(c), c_note, None)],
+                [(int(a), 1, "approval-recorded"), (int(b), 1, None)],
+            )
+            assert state(source) == before
+            clone_db(source / DB_NAME, snapshot)
+            d = submit(learner, reviewer, d_note)
+            approve(reviewer, d)
+        original = (before[0] + [(int(d), d_note, "reviewer")], before[1] + [(int(d), 0, None)])
+        assert state(source) == original
+
+        snapshot_bytes = snapshot.read_bytes()
+        clone_db(snapshot, target / DB_NAME)
+        # Web service start and sign-in do not start a worker or consume the deferred job.
+        with serve(binary, target, False) as host:
+            restored = Client(host).sign_in("reviewer")
+            assert [(row[3], row[4]) for row in restored.export()[1:]] == [
+                (a_note, "Approved"), (b_note, "Approved"), (c_note, "Pending"),
+            ]
+            assert state(target) == before
+            assert worker(binary, target, a) == idle
+            assert worker(binary, target, c) == idle
+            assert worker(binary, target, d) == idle
+            assert state(target) == before
+            assert worker(binary, target, b) == done
+        with serve(binary, target, False) as host:
+            assert worker(binary, target, b) == idle
+            assert worker(binary, target, b) == idle
+            assert d_note not in Client(host).sign_in("reviewer").request(BASE)[0]
+            apps, jobs = state(target)
+            assert apps == before[0]
+            assert jobs == [(int(a), 1, "approval-recorded"), (int(b), 2, "approval-recorded")]
+            assert [deliveries(jobs).get(int(app_id), 0) for app_id in (a, b, c)] == [1, 1, 0]
+            assert all(app_id != int(d) for app_id, *_ in apps + jobs)
+        assert state(source) == original
+        assert snapshot.read_bytes() == snapshot_bytes
+    print("PASS standalone recovery: saved receipt preserved; deferred receipt resumed once; pending and post-snapshot records excluded from delivery; source unchanged")
+
+
 if __name__ == "__main__":
-    verify(str(Path(sys.argv[1]).resolve()))
+    executable = str(Path(sys.argv[1]).resolve())
+    verify(executable)
+    recover_and_resume(executable)

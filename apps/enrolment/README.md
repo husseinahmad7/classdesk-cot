@@ -62,7 +62,7 @@ without altering the initial migration. The decision and attribution are
 stored atomically, and repeat submissions do not replace the first reviewer.
 Learners see their own status, not reviewer identities. Attribution records
 the username at approval time; it is not a tamper-evident audit trail.
-There is no rejection, reversal, multi-tenancy, or recovery proof.
+There is no rejection, reversal, multi-tenancy, or production recovery workflow.
 Do not treat this preview as a production application.
 
 
@@ -118,3 +118,20 @@ This is an app-owned opt-in extension using Cot's normal migration and
 database APIs, not a built-in Cot scheduler, an automatic retry daemon, a
 provider idempotency guarantee, or a notification system. Only synthetic
 data and a disposable SQLite file are supported; no external work is sent.
+
+## Rehearse restoring and resuming receipts
+
+The same `run-receipts.sh` command also runs a separate, synthetic
+SQLite test. It takes an online backup of the standalone database
+while the app is running and restores that snapshot into a new private
+directory. The restored web app starts without a worker. It confirms
+that an already-issued receipt remains recorded, that a deferred job
+can be delivered exactly once even after restart and retry, that a
+pending application has no receipt, and that an application approved
+only after the snapshot remains absent from the restoration. It also
+checks that the source applications and jobs are unchanged by the
+restore and resume.
+
+This is a same-host test, not a backup command for real data. The
+test does not exercise backup encryption, off-host storage, restoring
+the combined preview, or replaying effects in an external system.
