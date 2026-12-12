@@ -4,7 +4,12 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
-default-run = "classdesk"
+default-run = "classdesk-starter"
+autobins = false
+
+[[bin]]
+name = "classdesk-starter"
+path = "src/main.rs"
 
 [dependencies]
 async-trait = "0.1"

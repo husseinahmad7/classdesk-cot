@@ -15,7 +15,7 @@ a class and one or more students. Return to the dashboard to see the counts.
 Use fictional data only. After stopping the server, clear the shell variable
 with `unset CLASSDESK_BOOTSTRAP_PASSWORD`.
 
-- Edit models and choose which are exposed in admin in `src/main.rs`.
+- Edit models and choose which are exposed in admin in `src/lib.rs`.
 - Add routes and handlers in `src/views.rs`; customize HTML in
   `templates/dashboard.html`.
 - Install the matching migration CLI with
@@ -23,10 +23,12 @@ with `unset CLASSDESK_BOOTSTRAP_PASSWORD`.
   `cot migration make`. Review and commit new files; do not rewrite a migration
   that was already applied. Do not rename the `classdesk` migration app ID of
   an existing database.
-- Run `python3 tests/app_flow.py target/debug/classdesk` to check the starter's
+- Run `python3 tests/app_flow.py target/debug/classdesk-starter` to check the starter's
   login, admin writes, live overview, restart persistence and cascade behavior.
 
 A starter is a copy of the source, not a dependency on the CLI or origin project.
+Its executable is named `classdesk-starter` so a shared Cargo target directory
+does not replace the origin example executable.
 The school models are examples, not a full school management product. The demo
 has a fixed operator and optional read-only viewer, local HTTP, and no hardened session/CSRF, deployment,
 backup, or production security story; do not expose it to other machines.

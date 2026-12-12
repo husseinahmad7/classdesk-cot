@@ -121,7 +121,9 @@ The generated folder is standalone and carries its locked dependencies,
 configuration, initial migration, typed ORM models, database login, stock Cot
 admin, HTML dashboard, read-only JSON, and HTTP smoke test. It omits the schema
 bridge and the quiz migration. The generator refuses to overwrite a directory.
-Follow the generated README to start on loopback.
+Follow the generated README to start on loopback. The release check customizes
+the dashboard in the generated folder and exercises the separately built
+`classdesk-starter` executable, including login and persistence after restart.
 
 Try it: sign in as the local operator, create one class and two students, change
 a student's active flag, then check the dashboard and `/api/overview/`. The numbers

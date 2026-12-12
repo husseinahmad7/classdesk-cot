@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urljoin
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 binary = Path(sys.argv[1]).resolve()
+expected_heading = sys.argv[2] if len(sys.argv) > 2 else "School overview"
 password = secrets.token_urlsafe(24)
 viewer_password = secrets.token_urlsafe(24)
 opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
@@ -65,6 +66,7 @@ def assert_overview(root, values):
         assert response.status == 200 and response.url == root
         assert response.headers["Cache-Control"] == "private, no-store"
         html = response.read().decode()
+    assert f"<h1>{expected_heading}</h1>" in html, html
     for key, value in zip(("classes", "students", "active-students"), values):
         assert f'id="{key}">{value}</dd>' in html, (key, value, html)
     assert "ليان" not in html
