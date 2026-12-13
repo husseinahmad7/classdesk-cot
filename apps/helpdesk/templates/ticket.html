@@ -6,4 +6,12 @@
 {% if agent %}{% if let Some(next) = ticket.next() %}
 <form method="post" action="{{ transition_url }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="{{ next }}"><button>Set status to {{ next }}</button></form>
 {% endif %}{% endif %}
+{% if let Some(url) = draft_url %}
+<form method="post" action="{{ url }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Topic <select name="topic"><option value="general">General</option><option value="access">Account access</option><option value="equipment">Equipment</option></select></label>
+<label>Language <select name="language"><option value="en">English</option><option value="ar">العربية</option></select></label>
+<button>Suggest an unsent reply</button>
+</form>
+{% endif %}
 </body></html>

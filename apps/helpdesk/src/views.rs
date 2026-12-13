@@ -1,3 +1,4 @@
+use crate::draft::{self, DraftInput, DraftProvider, Language, OfflineTemplate, Topic};
 use cot::auth::{Auth, db::DatabaseUserCredentials};
 use cot::common_types::Password;
 use cot::db::{Database, RowsNum, model};
@@ -296,6 +297,7 @@ struct TicketPage {
     ticket: Ticket,
     desk_url: String,
     transition_url: String,
+    draft_url: Option<String>,
 }
 
 async fn detail(
@@ -327,6 +329,11 @@ async fn detail(
             ticket,
             desk_url: reverse!(urls, "desk")?,
             transition_url: reverse!(urls, "transition", id = id)?,
+            draft_url: if actor.is_agent && draft::enabled() {
+                Some(reverse!(urls, "draft", id = id)?)
+            } else {
+                None
+            },
         }
         .render()?,
     ))
@@ -387,6 +394,77 @@ async fn transition(
     private(Redirect::new(reverse!(urls, "detail", id = id)?))
 }
 
+#[derive(Form)]
+struct DraftForm {
+    csrf: String,
+    language: String,
+    topic: String,
+}
+
+#[derive(Debug, Clone)]
+#[model(table_name = "helpdesk_tickets")]
+struct TicketKey {
+    #[model(primary_key)]
+    id: i64,
+}
+
+#[derive(Template)]
+#[template(path = "draft.html")]
+struct DraftPage {
+    text: String,
+    back: String,
+}
+
+async fn suggest(
+    auth: Auth,
+    session: Session,
+    db: Database,
+    urls: Urls,
+    Path(id): Path<i64>,
+    mut req: Request,
+) -> cot::Result<Response> {
+    if !draft::enabled() {
+        return notice(StatusCode::NOT_FOUND, "Draft suggestions are disabled.");
+    }
+    let Some(actor) = actor(&auth, &db).await? else {
+        return notice(StatusCode::UNAUTHORIZED, "Sign in.");
+    };
+    if !actor.is_agent {
+        return notice(StatusCode::FORBIDDEN, "Agent account required.");
+    }
+    let FormResult::Ok(form) = DraftForm::from_request(&mut req).await? else {
+        return notice(StatusCode::BAD_REQUEST, "Invalid draft form.");
+    };
+    if !valid_csrf(&session, &form.csrf).await? {
+        return notice(StatusCode::FORBIDDEN, "Invalid form token.");
+    }
+    if db
+        .raw_as_with::<TicketKey>("SELECT id FROM helpdesk_tickets WHERE id=?", &[&id])
+        .await?
+        .is_empty()
+    {
+        return notice(StatusCode::NOT_FOUND, "Ticket not found.");
+    }
+    let topic = match form.topic.as_str() {
+        "access" => Topic::Access,
+        "equipment" => Topic::Equipment,
+        "general" => Topic::General,
+        _ => return notice(StatusCode::BAD_REQUEST, "Unsupported draft topic."),
+    };
+    let language = match form.language.as_str() {
+        "ar" => Language::Arabic,
+        "en" => Language::English,
+        _ => return notice(StatusCode::BAD_REQUEST, "Unsupported draft language."),
+    };
+    private(Html::new(
+        DraftPage {
+            text: OfflineTemplate.draft(DraftInput { topic, language }),
+            back: reverse!(urls, "detail", id = id)?,
+        }
+        .render()?,
+    ))
+}
+
 pub fn router() -> Router {
     Router::with_urls([
         Route::with_handler_and_name("/", get(desk), "desk"),
@@ -394,6 +472,11 @@ pub fn router() -> Router {
         Route::with_handler_and_name("/logout/", cot::router::method::post(logout), "logout"),
         Route::with_handler_and_name("/tickets/new/", cot::router::method::post(create), "create"),
         Route::with_handler_and_name("/tickets/{id}/", get(detail), "detail"),
+        Route::with_handler_and_name(
+            "/tickets/{id}/draft/",
+            cot::router::method::post(suggest),
+            "draft",
+        ),
         Route::with_handler_and_name(
             "/tickets/{id}/transition/",
             cot::router::method::post(transition),

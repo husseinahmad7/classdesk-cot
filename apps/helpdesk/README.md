@@ -220,3 +220,19 @@ It uses separate sender and receiver directories and processes with the
 source application stopped before recovery. It is not an independent-host
 or production test. For an off-host drill, keep the two machines and disks
 separate and make the source unavailable before opening the recovery copy.
+
+## Try an optional offline reply suggestion
+
+Start the synthetic loopback demo with
+`HELPDESK_DRAFT_PROVIDER=offline-template` in the server environment.
+Sign in as the demo agent, open any ticket, choose Arabic or English and
+a topic, then choose **Suggest an unsent reply**. The result is a generic
+local template for review; it does not read or quote the ticket's subject,
+body, owner, or category. It does not save a draft, send a reply, modify
+the ticket, call a network service, or require an API key.
+
+Omit the setting to keep the feature off. Unsupported provider settings
+leave it off, and it is unavailable in configured mode. The shared
+provider boundary accepts only a small topic enum and a language enum.
+There is no hosted model adapter in this preview.
+`tests/run.sh` includes the real loopback form and role checks.

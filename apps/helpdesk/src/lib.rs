@@ -1,5 +1,6 @@
 mod accounts;
 mod backup;
+mod draft;
 mod migrations;
 pub mod settings;
 mod views;

@@ -68,7 +68,7 @@ def get_id(page, subject):
 
 
 @contextlib.contextmanager
-def run(binary, mode, directory, bootstrap=False):
+def run(binary, mode, directory, bootstrap=False, draft_provider=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -76,6 +76,9 @@ def run(binary, mode, directory, bootstrap=False):
     env = os.environ.copy()
     env["HELPDESK_MODE"] = "demo"
     env.pop("HELPDESK_DB_FILE", None)
+    env.pop("HELPDESK_DRAFT_PROVIDER", None)
+    if draft_provider is not None:
+        env["HELPDESK_DRAFT_PROVIDER"] = draft_provider
     for name, password in passwords.items():
         key = "HELPDESK_" + name.upper().replace("-", "_") + "_PASSWORD"
         env.pop(key, None)
@@ -218,3 +221,41 @@ with tempfile.TemporaryDirectory() as directory:
         assert snapshot(directory, category=True) == after
         auth_checks(base, a_id, b_id)
     print("PASS fresh v2/restart: same owner/state permissions and nullable category")
+
+with tempfile.TemporaryDirectory() as directory:
+    secret_marker = "synthetic private ticket marker"
+    with run(v2, "draft-disabled", directory, bootstrap=True) as base:
+        a, agent = [Client(base).login(u) for u in ("requester-a", "agent")]
+        tid = a.create("draft fixture", secret_marker, "Billing")
+        ticket = f"/tickets/{tid}/"
+        path = ticket + "draft/"
+        page, _ = agent.request(ticket)
+        assert "Suggest an unsent reply" not in page
+        agent.request(path, {"csrf": token(page), "language": "ar", "topic": "access"}, expected=404)
+        before = snapshot(directory, category=True)
+    with run(v2, "draft-enabled", directory, draft_provider="offline-template") as base:
+        a, agent = [Client(base).login(u) for u in ("requester-a", "agent")]
+        a_page, _ = a.request(ticket)
+        page, _ = agent.request(ticket)
+        assert "Suggest an unsent reply" not in a_page and "Suggest an unsent reply" in page
+        requester_csrf = token(a.request("/")[0])
+        form = {"csrf": token(page), "language": "ar", "topic": "access"}
+        Client(base).request(path, form, expected=401)
+        a.request(path, {**form, "csrf": requester_csrf}, expected=403)
+        agent.request(path, {**form, "csrf": requester_csrf}, expected=403)
+        agent.request(path, {**form, "topic": secret_marker}, expected=400)
+        agent.request(path, {**form, "language": "unsupported"}, expected=400)
+        agent.request("/tickets/999999/draft/", form, expected=404)
+        response, _ = agent.request(path, form)
+        assert "لا ترسل كلمة المرور أو رمز التحقق" in response
+        assert "Unsent reply suggestion" in response
+        assert secret_marker not in response and "Billing" not in response
+        assert response == agent.request(path, form)[0]
+        # The provider never writes tickets, roles, or migrations.
+        assert snapshot(directory, category=True) == before
+    with run(v2, "draft-unknown", directory, draft_provider="unknown") as base:
+        agent = Client(base).login("agent")
+        page, _ = agent.request(ticket)
+        assert "Suggest an unsent reply" not in page
+        agent.request(path, {"csrf": token(page), "language": "en", "topic": "general"}, expected=404)
+print("PASS optional drafts: opt-in only, scoped to the agent session, Arabic, no reflected text or ticket changes")
